@@ -1549,11 +1549,13 @@ function PageLedger({d,setD,onEdit,onInfo}) {
     </div>
     <Card className="p-3 flex flex-col gap-3">   {/* 預算卡：預算 = 現金分配的「必要開銷／選擇消費」每月金額 */}
       <div className="text-sm font-semibold leading-5">本月預算</div>
-      {[['ess','必要開銷'],['opt','選擇消費']].map(([g,l])=>{ const b=BUD[g], sp=gSpent(g), rem=b-sp;
+      {[['ess','必要開銷','#A63838','#A63838'],['opt','選擇消費','#E39A9A','#C25555']].map(([g,l,bar,tx])=>{ const b=BUD[g], sp=gSpent(g), rem=b-sp, over=rem<0;   // 必要＝深紅、選擇＝淺紅；剩餘 <0 才算超支（剛好用完不算）
         return b>0?(<div key={g}>
-          <div className="flex justify-between gap-2 text-[13px] font-semibold text-zinc-800"><span>{l}</span><span className="font-medium tabular-nums">已花 {fmt(sp)}／預算 {fmt(b)}</span></div>
-          <div className="h-1.5 rounded-full bg-zinc-100 overflow-hidden my-1.5"><div className="h-full rounded-full bg-[#A63838]" style={{width:Math.min(100,sp/b*100)+'%'}}/></div>
-          <div className="flex justify-between text-[13px] text-black"><span>剩餘預算</span><span className="font-semibold tabular-nums">{rem<0?'-':''}{fmt(Math.abs(rem))}</span></div></div>)
+          <div className="text-[13px] font-semibold text-zinc-800">{l}・預算 {fmt(b)}</div>
+          <div className="h-1.5 rounded-full bg-zinc-100 overflow-hidden my-1.5"><div className="h-full rounded-full" style={{width:Math.min(100,sp/b*100)+'%',background:over?'#7F1D1D':bar}}/></div>
+          <div className="flex items-center justify-end gap-2 text-[13px] tabular-nums" style={{color:over?'#7F1D1D':tx}}>
+            {over&&<span className="mr-auto px-1.5 py-px rounded bg-[#7F1D1D] text-white text-[11px] font-semibold">已超支！</span>}
+            <span>已花 {fmt(sp)}・剩餘 <b className="font-semibold">{over?'-':''}{fmt(Math.abs(rem))}</b></span></div></div>)
         :(<div key={g} className="flex justify-between text-[13px]"><span className="font-semibold text-zinc-800">{l}</span><span className="text-zinc-400">預算未設定</span></div>); })}
     </Card>
     {catEd&&<CatSheet d={d} type={catEd} onSave={saveCats} onClose={()=>setCatEd(null)}/>}

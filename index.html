@@ -1457,20 +1457,19 @@ function ArchiveRow({a,d,onDelMonth,onDelTx}) {
   const list=[...(a.tx||[])].sort((x,y)=>x.date.localeCompare(y.date));
   return (<div className="border-b-[0.5px] border-neutral-300">
     <LP onLong={()=>onDelMonth(a.ym)} onClick={()=>setOpen(o=>!o)} className="h-12 px-2 flex items-center gap-2 cursor-pointer">
-      <Fit className="flex-1 min-w-0 text-sm font-semibold">{yy}-{+mm}月收支紀錄</Fit>
-      <Fit className="w-[84px] text-xs text-green-700">收入 {fmt(a.income)}</Fit>
-      <Fit className="w-[84px] text-xs text-red-600">支出 {fmt(a.expense)}</Fit>
+      <Fit className="w-[58px] shrink-0 text-sm font-semibold">{yy}-{mm}</Fit>
+      {[['收',a.income,'text-green-700'],['支',a.expense,'text-red-600'],['投',a.invest,'text-purple-600']].map(([l,v,c])=><Fit key={l} className={`flex-1 min-w-0 text-xs font-medium ${v>0?c:'text-zinc-300'}`}>{l} {v>0?fmt(v):'-'}</Fit>)}
       <Chev open={open}/>
     </LP>
     {open&&<div className="px-2 pb-3">
-      <div className="grid grid-cols-2 gap-4 text-xs">
+      {!a.tx&&<div className="grid grid-cols-2 gap-4 text-xs">
         {[['收入',a.inc,'text-green-700','income'],['支出',a.exp,'text-red-600','expense']].map(([t,o,cl,ty])=>(<div key={t}>
           <div className={`font-semibold mb-1 ${cl}`}>{t}</div>
           {rows(o).map(([k,v])=><div key={k} className="flex justify-between gap-2"><span>{catLabel(d,ty,k)}</span><span className="text-zinc-500">{fmt(v)}</span></div>)}
           {!rows(o).length&&<div className="text-zinc-400">-</div>}</div>))}
-      </div>
-      {a.invest>0&&<div className="text-xs mt-2 font-semibold text-purple-600">投資　{fmt(a.invest)}</div>}
-      <div className="mt-3 mb-1 text-xs font-semibold text-zinc-500">逐筆明細</div>
+      </div>}
+      {!a.tx&&a.invest>0&&<div className="text-xs mt-2 font-semibold text-purple-600">投資　{fmt(a.invest)}</div>}   {/* 只有「沒有逐筆明細的舊月份」才保留分類統計與投資；有明細的月份展開後只顯示逐筆明細 */}
+      <div className={`${a.tx?'':'mt-3 '}mb-1 text-xs font-semibold text-zinc-500`}>逐筆明細</div>
       {a.tx?list.map(t=>(<LP key={t.id} onLong={()=>onDelTx(a.ym,t.id)} className="py-1.5 border-b-[0.5px] border-neutral-200 text-xs">
           <div className="grid grid-cols-[70px_44px_1fr_64px] gap-2 items-center">
             <span className="text-center">{fmtDate(t.date)}</span><span>{catLabel(d,t.type,t.cat)}</span><Fit className="min-w-0">{t.item}</Fit>

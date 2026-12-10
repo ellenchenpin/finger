@@ -1509,7 +1509,7 @@ function CatSheet({d,type,onSave,onClose}) {   // 編輯分類：原有分類只
 function PageLedger({d,setD,onEdit,onInfo}) {
   const [openId,setOpenId]=useState(null);   // {id,side}
   const [hist,setHist]=useState(false);
-  const [catEd,setCatEd]=useState(null), [cardI,setCardI]=useState(0);   // 分類編輯（'expense'|'income'）、目前第幾張統計卡
+  const [catEd,setCatEd]=useState(null);   // 分類編輯（'expense'|'income'）
   const delMonth=ym=>{ const [yy,mm]=ym.split('-'); if(confirm('刪除「'+yy+'-'+(+mm)+'月收支紀錄」？')) setD(p=>({...p,archive:p.archive.filter(a=>a.ym!==ym)})); };
   const delArcTx=(ym,id)=>{ if(!confirm('刪除這筆明細？')) return;
     setD(p=>({...p,archive:p.archive.map(a=>{ if(a.ym!==ym) return a; const tx=a.tx.filter(t=>t.id!==id), sm=summarize(tx); return {...a,...sm,invest:holdBuys(p,ym)+sumBy(tx.filter(t=>t.type==='invest'&&!invLinked(p,t)),t=>t.amt),tx}; }).filter(a=>!a.tx||a.tx.length>0)})); };
@@ -1518,9 +1518,10 @@ function PageLedger({d,setD,onEdit,onInfo}) {
   const inc=cur.filter(t=>t.type==='income'), exp=cur.filter(t=>t.type==='expense');
   const tI=sumBy(inc,t=>t.amt), tE=sumBy(exp,t=>t.amt), tV=monthInvest(d,ym);   // 本月投資 = 股票持股「本月買進」
   const by=(list,cl,tot)=>cl.map(c=>{const v=list.filter(t=>t.cat===c.key).reduce((s,t)=>s+t.amt,0);return {c:c.key,lab:c.label,g:c.grp,v,p:tot?Math.round(v/tot*100):0};});
-  const iRows=by(inc,catList(d,'income'),tI);
-  const eRows=by(exp,catList(d,'expense'),tE).sort((a,b)=>b.v-a.v);
-  const BUD={ess:catOf(d,'必要開銷'),opt:catOf(d,'選擇消費')}, gSpent=g=>sumBy(eRows.filter(r=>r.g===g),r=>r.v);   // 預算 = 現金分配的「必要開銷／選擇消費」每月金額
+  const top5=rs=>{ const w=rs.filter(r=>r.v>0).sort((a,b)=>b.v-a.v); return w.length>=5?w:[...w,...rs.filter(r=>!(r.v>0)).slice(0,5-w.length)]; };   // 有金額的一律列出（多於 5 個就全列）；不足 5 列則依分類順序補到 5 列
+  const iRows=top5(by(inc,catList(d,'income'),tI));
+  const eAll=by(exp,catList(d,'expense'),tE), eRows=top5(eAll);
+  const BUD={ess:catOf(d,'必要開銷'),opt:catOf(d,'選擇消費')}, gSpent=g=>sumBy(eAll.filter(r=>r.g===g),r=>r.v);   // 預算 = 現金分配的「必要開銷／選擇消費」每月金額
   const saveCats=(type,cfg,gone)=>setD(p=>{   // 只改顯示對照；刪除自行新增的分類時，其下紀錄改歸「其他」
     const n={...p,catCfg:{...(p.catCfg||{}),[type]:cfg}};
     if(gone&&gone.length){ const fix=t=>gone.includes(t.cat)?{...t,cat:'其他'}:t;
@@ -1529,18 +1530,11 @@ function PageLedger({d,setD,onEdit,onInfo}) {
         ['inc','exp'].forEach(k=>{ const m={...(a[k]||{})}; gone.forEach(g=>{ if(m[g]!=null){ m['其他']=(m['其他']||0)+m[g]; delete m[g]; } }); o[k]=m; }); return o; }); }
     return n; });
   const Stat=({type,title,color,bg,cat,sec,rows})=>(   // 整張卡片淡底色；標題深色、分類與金額用分類色、百分比用次要色、無資料「-」淡灰；右上角齒輪＝編輯分類
-    <div className={`snap-center shrink-0 basis-full min-w-0 p-3 rounded-lg ${bg}`}>
+    <div className={`flex-1 min-w-0 p-3 rounded-lg ${bg}`}>
       <div className="flex items-center justify-between mb-2"><div className={`text-sm font-semibold leading-5 ${color}`}>{title}</div>
-        <button type="button" aria-label={title+'設定'} onClick={()=>setCatEd(type)} className={`w-7 h-7 -mr-1 -mt-1 inline-flex items-center justify-center ${color}`}><Ic n="settings" s={16}/></button></div>
-      {rows.map(r=><div key={r.c} className="grid grid-cols-[minmax(0,1fr)_96px_40px] gap-x-3 h-[26px] items-center text-xs tabular-nums">
-        <span className="flex items-center gap-1.5 min-w-0"><Fit className={`min-w-0 font-semibold text-left ${cat}`}>{r.lab}</Fit>{r.g&&<span className="shrink-0 text-[9px] leading-[14px] px-1 rounded bg-white/60 font-semibold text-zinc-500">{r.g==='ess'?'必要':'選擇'}</span>}</span>
-        <Fit right className={`min-w-0 font-medium text-right ${r.v?cat:'text-zinc-300'}`}>{r.v?fmt(r.v):'-'}</Fit><span className={`font-medium text-right ${r.v?sec:'text-zinc-300'}`}>{r.v?r.p+'%':'-'}</span></div>)}
-      {type==='expense'&&<div className="mt-2 pt-2 border-t-[0.5px] border-[#D9B8B8] flex flex-col gap-2">{[['ess','必要開銷'],['opt','選擇消費']].map(([g,l])=>{ const b=BUD[g], sp=gSpent(g), rem=b-sp;
-        return b>0?(<div key={g}>
-          <div className="flex justify-between gap-2 text-xs font-semibold text-[#684747]"><span>{l}</span><span className="font-medium tabular-nums">已花 {fmt(sp)}／預算 {fmt(b)}</span></div>
-          <div className="h-[5px] rounded-full bg-white/70 overflow-hidden my-1"><div className="h-full rounded-full bg-[#A63838]" style={{width:Math.min(100,sp/b*100)+'%'}}/></div>
-          <div className="flex justify-between text-xs text-black"><span>剩餘預算</span><span className="font-semibold tabular-nums">{rem<0?'-':''}{fmt(Math.abs(rem))}</span></div></div>)
-        :(<div key={g} className="flex justify-between text-xs"><span className="font-semibold text-[#684747]">{l}</span><span className="text-[#9B7777]">預算未設定</span></div>); })}</div>}
+        <button type="button" aria-label={title+'設定'} onClick={()=>setCatEd(type)} className={`w-7 h-7 -mr-2 -mt-1 inline-flex items-center justify-center ${color}`}><Ic n="settings" s={16}/></button></div>
+      {rows.map(r=><div key={r.c} className="grid grid-cols-[3.6em_minmax(0,1fr)_36px] gap-x-2 h-[25px] items-center text-xs tabular-nums">
+        <Fit className={`font-semibold text-left ${cat}`}>{r.lab}</Fit><Fit right className={`min-w-0 font-medium text-right ${r.v?cat:'text-zinc-300'}`}>{r.v?fmt(r.v):'-'}</Fit><span className={`font-medium text-right ${r.v?sec:'text-zinc-300'}`}>{r.v?r.p+'%':'-'}</span></div>)}
     </div>);
   const RC='relative grid grid-cols-[40px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_30px] gap-x-2 px-2.5 items-center';   // 日期｜分類｜項目（左對齊）｜金額（靠右、最寬）｜備註（置中，30px 讓兩字表頭不換行）
   return (<div className="px-4 pt-[17px] flex flex-col gap-3">
@@ -1549,12 +1543,19 @@ function PageLedger({d,setD,onEdit,onInfo}) {
       <div className="min-w-0"><div className="text-sm font-semibold leading-5">本月總支出</div><Fit className="text-lg font-semibold leading-7 text-red-600 mt-1">{fmt(tE)}</Fit></div>
       <div className="min-w-0"><div className="text-sm font-semibold leading-5">本月投資</div><Fit className="text-lg font-semibold leading-7 text-purple-600 mt-1">{fmt(tV)}</Fit></div>
     </Card>
-    <div>
-      <div onScroll={e=>{const el=e.currentTarget, w=(el.firstElementChild?el.firstElementChild.offsetWidth:360)+12; setCardI(Math.round(el.scrollLeft/w));}} className="flex gap-3 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <Stat type="expense" title="支出統計" color="text-[#A63838]" bg="bg-[#F8EAEA]" cat="text-[#684747]" sec="text-[#9B7777]" rows={eRows}/><Stat type="income" title="收入統計" color="text-[#246B43]" bg="bg-[#E8F3EB]" cat="text-[#315B43]" sec="text-[#718C79]" rows={iRows}/>
-      </div>
-      <div className="flex justify-center gap-1.5 mt-2" aria-hidden="true">{[0,1].map(i=><i key={i} className={`h-1.5 rounded-full ${cardI===i?'w-4 bg-zinc-500':'w-1.5 bg-zinc-300'}`}/>)}</div>
+    <div className="flex gap-3">
+      <Stat type="income" title="收入統計" color="text-[#246B43]" bg="bg-[#E8F3EB]" cat="text-[#315B43]" sec="text-[#718C79]" rows={iRows}/>
+      <Stat type="expense" title="支出統計" color="text-[#A63838]" bg="bg-[#F8EAEA]" cat="text-[#684747]" sec="text-[#9B7777]" rows={eRows}/>
     </div>
+    <Card className="p-3 flex flex-col gap-3">   {/* 預算卡：預算 = 現金分配的「必要開銷／選擇消費」每月金額 */}
+      <div className="text-sm font-semibold leading-5">本月預算</div>
+      {[['ess','必要開銷'],['opt','選擇消費']].map(([g,l])=>{ const b=BUD[g], sp=gSpent(g), rem=b-sp;
+        return b>0?(<div key={g}>
+          <div className="flex justify-between gap-2 text-[13px] font-semibold text-zinc-800"><span>{l}</span><span className="font-medium tabular-nums">已花 {fmt(sp)}／預算 {fmt(b)}</span></div>
+          <div className="h-1.5 rounded-full bg-zinc-100 overflow-hidden my-1.5"><div className="h-full rounded-full bg-[#A63838]" style={{width:Math.min(100,sp/b*100)+'%'}}/></div>
+          <div className="flex justify-between text-[13px] text-black"><span>剩餘預算</span><span className="font-semibold tabular-nums">{rem<0?'-':''}{fmt(Math.abs(rem))}</span></div></div>)
+        :(<div key={g} className="flex justify-between text-[13px]"><span className="font-semibold text-zinc-800">{l}</span><span className="text-zinc-400">預算未設定</span></div>); })}
+    </Card>
     {catEd&&<CatSheet d={d} type={catEd} onSave={saveCats} onClose={()=>setCatEd(null)}/>}
     <div className="mt-2">
       <div className={`${RC} h-7 border-b-[0.5px] border-neutral-300 text-xs font-semibold text-zinc-500`}><span className="text-left whitespace-nowrap">日期</span><span className="text-left whitespace-nowrap">分類</span><span className="text-left whitespace-nowrap">項目</span><span className="text-right whitespace-nowrap mr-3">金額</span><span className="text-center whitespace-nowrap">備註</span></div>

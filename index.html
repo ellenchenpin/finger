@@ -1536,7 +1536,7 @@ function PageLedger({d,setD,onEdit,onInfo}) {
       {rows.map(r=><div key={r.c} className="grid grid-cols-[3.6em_minmax(0,1fr)_36px] gap-x-2 h-[25px] items-center text-xs tabular-nums">
         <Fit className={`font-semibold text-left ${cat}`}>{r.lab}</Fit><Fit right className={`min-w-0 font-medium text-right ${r.v?cat:'text-zinc-300'}`}>{r.v?fmt(r.v):'-'}</Fit><span className={`font-medium text-right ${r.v?sec:'text-zinc-300'}`}>{r.v?r.p+'%':'-'}</span></div>)}
     </div>);
-  const RC='relative grid grid-cols-[40px_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_30px] gap-x-2 px-2.5 items-center';   // 日期｜分類｜項目（左對齊）｜金額（靠右、最寬）｜備註（置中，30px 讓兩字表頭不換行）
+  const RC='relative grid grid-cols-[40px_56px_minmax(0,1fr)_105px_30px] gap-x-2 pl-[15px] pr-2.5 items-center';   // 日期｜分類｜項目（左對齊）｜金額（靠右、最寬）｜備註（置中，30px 讓兩字表頭不換行）
   return (<div className="px-4 pt-[17px] flex flex-col gap-3">
     <Card className="h-[102px] px-2 grid grid-cols-3 gap-2 items-center text-center">
       <div className="min-w-0"><div className="text-sm font-semibold leading-5">本月總收入</div><Fit className="text-lg font-semibold leading-7 text-green-700 mt-1">{fmt(tI)}</Fit></div>

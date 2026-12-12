@@ -366,7 +366,7 @@ function diagDetail(d,c,f){   // 每次畫面更新都依資產細節（現金�
       basis:info.map(x=>`${x.nm2} ${x.b.month} 月 ${fmt(x.b.amt)}`),
       why:'已設定注入比例的獎金會計入 FIRE 與未來基金的試算，未設定的不計入；金額以預期值估算，實際每年不同。',
       act:info.map(x=>x.k==='none'?`${x.nm2}：尚未設定注入比例，到獎金「編輯」設定分類與比例`:x.k==='over'?`${x.nm2}：${x.cats}，合計 ${x.rs}% 超過 100%，請到獎金「編輯」調整`:x.k==='part'?`${x.nm2}：${x.cats}，其餘 ${x.left}% 尚未指定用途，可到獎金「編輯」補上`:`${x.nm2}：${x.cats}`)}); }
-  else out.push({t:'不定期獎金',s:'good',sum:'沒有設定獎金，不需處理',basis:'尚未設定獎金',why:'有年終、績效等獎金時，設定後才會計入試算；沒有的話不需要處理。',act:'有獎金時，在現金分配的「不定期獎金」按編輯新增。'});
+  else out.push({t:'不定期獎金',s:'good',sum:'沒有設定獎金，不需處理',basis:'尚未設定獎金',why:'有年終、績效等獎金時，設定後才會計入試算；沒有的話不需要處理。',act:'有獎金時，在現金分配的「不定期獎金」按「新增獎金」。'});
   return out.slice(0,7);
 }
 const r2=x=>Math.round(x*100)/100;
@@ -810,7 +810,7 @@ function RecSheet({d,setD,onClose}) {
     {hs.map((r,i)=>(<div key={r.ym}>
       {(i===0||ymYear(hs[i-1].ym)!==ymYear(r.ym))&&<div className="text-xs font-semibold text-zinc-500 pt-3">{ymYear(r.ym)} 年</div>}
       <div className="py-2 border-b-[0.5px] border-neutral-200">
-      <div className="flex items-center justify-between"><span className="text-sm font-medium">{ymYear(r.ym)}/{pad(ymMonth(r.ym))}　總資產 {fmt(r.total)}</span><BI n="square-pen" label={ed===r.ym?'收合':'編輯'} onClick={()=>setEd(ed===r.ym?null:r.ym)}/></div>
+      <div className="flex items-center justify-between"><span className="text-sm font-medium">{ymYear(r.ym)}/{pad(ymMonth(r.ym))}　總資產 {fmt(r.total)}</span><BI n={ed===r.ym?'circle-check':'square-pen'} label={ed===r.ym?'完成':'編輯'} onClick={()=>setEd(ed===r.ym?null:r.ym)}/></div>
       {ed===r.ym&&<>
       <Num label="現金" value={r.cash} onChange={v=>setR(r.ym,'cash',v)}/>
       <Num label="定存" value={r.fixed} onChange={v=>setR(r.ym,'fixed',v)}/>
@@ -936,7 +936,7 @@ function PageMy({d,setD,fund,c,mom}) {
         '退休後每月其他收入：在現金分配的「收入項目」設定，標示「退休後仍持續」的才會從年支出扣掉。',
         ...(nPts?[`未來基金：有預計使用時間的 ${nPts} 個項目會參與試算，依優先級、日期分配。`,'到期前資金依「現金／投資」複利成長，到期月份扣除預算。','FIRE 達成時，尚未支付的目標預算也要能付得起。']:['未來基金：目前沒有填預計使用時間的項目，全數暫時排除（到「未來基金」編輯項目填預計使用時間）。'])
       ]}/></div>}
-      <div className="flex items-center justify-between mt-1"><div className="text-sm font-semibold">情境</div><BI n={fEdit?'circle-check':'pen-line'} label={fEdit?'完成':'編輯'} onClick={()=>setFEdit(v=>!v)}/></div>
+      <div className="flex items-center justify-between mt-1"><div className="text-sm font-semibold">情境</div><BI n={fEdit?'circle-check':'square-pen'} label={fEdit?'完成':'編輯'} onClick={()=>setFEdit(v=>!v)}/></div>
       <div className="flex gap-2 mt-1.5">{SCEN.map(([k,l])=><Btn key={k} gray={f.scen===k} onClick={()=>setF({scen:k})}>{l}</Btn>)}</div>
       <div className="mt-2 border border-neutral-200 rounded-lg overflow-hidden text-xs">
         <div className="grid grid-cols-[3.2em_1fr_1fr_1fr] gap-1 px-2 py-1.5 bg-neutral-50 text-zinc-500"><span/><span className="text-right">名目</span><span className="text-right">實質</span><span className="text-right">理想 達成</span></div>
@@ -1110,7 +1110,7 @@ function FireSim({d,c}) {
   </Card>);
 }
 function PageDetail({d,setD,c}) {
-  const [open,setOpen]=useState({}), [sec,setSec]=useState({ai:true}), [stForm,setStForm]=useState(null), [incSheet,setIncSheet]=useState(false), [pie,setPie]=useState(null), [bEdit,setBEdit]=useState(false), [salEdit,setSalEdit]=useState(false);
+  const [open,setOpen]=useState({}), [sec,setSec]=useState({ai:true}), [stForm,setStForm]=useState(null), [incSheet,setIncSheet]=useState(false), [pie,setPie]=useState(null), [bEd,setBEd]=useState(null), [salEdit,setSalEdit]=useState(false);
   const tog=k=>setOpen(o=>({...o,[k]:!o[k]})), tsec=k=>setSec(o=>({...o,[k]:!o[k]}));
   const setAcc=(id,patch)=>setD(p=>({...p,accounts:p.accounts.map(a=>a.id===id?{...a,...patch}:a)}));
   const setM=(id,k,patch)=>setD(p=>({...p,accounts:p.accounts.map(a=>a.id===id?{...a,m:{...a.m,[k]:{...a.m[k],...patch}}}:a)}));
@@ -1209,7 +1209,7 @@ function PageDetail({d,setD,c}) {
     <Acc title={<TT n="chart-candlestick">股票持股</TT>} sub={`${d.holdings.length} 檔 · 總市值 ${fmt(mvAll)}`} open={sec.stock} onToggle={()=>tsec('stock')} right={<BI onClick={e=>{e.stopPropagation();setStForm({kind:'new'});}} label="新增" n="message-circle-plus" s={16}/>}>
       {!d.holdings.length&&<div className="text-xs text-zinc-400 py-3 whitespace-normal">尚無持股。按右上角的新增，輸入股數、平均成本與現價就可以建檔。現價為手動輸入（無即時報價）。</div>}
       {hsorted.map((h,i)=>{const v=holdVals(h);return (
-        <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股':'台股'}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className="text-zinc-400"><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg px-2 my-1':''}`}>
+        <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股':'台股'}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className={fxEdit?'text-green-600':'text-zinc-400'}><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg px-2 my-1':''}`}>
           <div className="py-2 flex items-center gap-2 cursor-pointer" onClick={()=>tog('h'+h.id)}>
             <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5 min-w-0"><Fit className="text-sm font-semibold min-w-0">{h.ticker}</Fit>{recOf(h).length>0&&<span className="text-[8px] leading-4 px-1 rounded shrink-0 bg-blue-100 text-blue-700">定</span>}</div><Fit className="text-[11px] text-zinc-500"><span className="inline-block w-[3em]">{h.cur}</span>{Math.round(v.sh*1000)/1000} 股 · 均價 {Math.round(v.avg*100)/100}</Fit></div>
             <div className="w-[130px] min-w-0"><Fit className="text-sm font-semibold">{fmtC(v.mv,h.cur)}</Fit><Fit className={`text-[11px] font-medium ${v.pl>=0?'text-red-600':'text-green-700'}`}>{v.pl>=0?'+':''}{fmtC(v.pl,h.cur)}（{v.plPct.toFixed(1)}%）</Fit></div>
@@ -1276,11 +1276,10 @@ function PageDetail({d,setD,c}) {
             <span className="text-sm font-semibold flex-1">不定期獎金</span><Fit className="w-28 text-sm text-zinc-500">{fmt(bonusYear(d))}</Fit><Chev open={open.bonus}/></div>
           {open.bonus&&<div className="pb-2">
             <div className="text-[10px] text-zinc-400 leading-4 whitespace-normal mb-1">金額是「預期值」，會計入年薪與 FIRE 試算。實際領到時，請在每月記帳新增一筆「收入－獎金」留下紀錄。</div>
-            <div className="flex justify-end mb-1"><BI n={bEdit?'circle-check':'pen-line'} label={bEdit?'完成':'編輯'} red={bEdit} onClick={()=>setBEdit(e=>!e)}/></div>
-            {!d.bonuses.length&&<div className="text-xs text-zinc-400 py-2">尚無獎金{bEdit?'':'，按「編輯」新增'}</div>}
+            {!d.bonuses.length&&<div className="text-xs text-zinc-400 py-2">尚無獎金，按「新增獎金」新增</div>}
             {d.bonuses.map(b=>(<div key={b.id} className="py-2 border-b-[0.5px] border-neutral-200">
-              {bEdit?<>
-                <div className="flex gap-2 items-center"><Txt value={b.name||''} onChange={v=>setBonus(b.id,{name:v})} ph="獎金名稱" className="flex-1"/><Btn danger onClick={()=>setD(p=>({...p,bonuses:p.bonuses.filter(x=>x.id!==b.id)}))}>✕</Btn></div>
+              {bEd===b.id?<>
+                <div className="flex gap-1 items-center"><Txt value={b.name||''} onChange={v=>setBonus(b.id,{name:v})} ph="獎金名稱" className="flex-1"/><Btn danger onClick={()=>{setD(p=>({...p,bonuses:p.bonuses.filter(x=>x.id!==b.id)}));setBEd(null);}}>✕</Btn><BI n="circle-check" label="完成" onClick={()=>setBEd(null)}/></div>
                 <div className="flex gap-2 items-center mt-1.5"><NumBox value={b.amt} onChange={v=>setBonus(b.id,{amt:v})} className="flex-1 h-9 px-3 text-sm"/>
                   <select value={b.month} onChange={e=>setBonus(b.id,{month:+e.target.value})} className="h-9 rounded-lg border border-neutral-200 px-2 text-sm bg-white">{[1,2,3,4,5,6,7,8,9,10,11,12].map(m=><option key={m} value={m}>{m} 月入帳</option>)}</select></div>
                 <div className="text-[10px] text-zinc-500 mt-1.5">淨注入項目（分類與比例 %）</div>
@@ -1290,12 +1289,12 @@ function PageDetail({d,setD,c}) {
                   <Btn danger onClick={()=>delInj(b.id,i.id)}>✕</Btn></div>))}
                 <div className="mt-1.5"><BI n="message-circle-plus" label="新增" onClick={()=>addInj(b.id)}/></div>
               </>:<>
-                <div className="flex items-center gap-2 text-sm"><Fit className="flex-1 min-w-0 font-medium">{b.name||'（未命名）'}</Fit><Fit className="w-24 text-zinc-600">{fmt(b.amt)}</Fit><span className="text-xs text-zinc-500 w-16 text-right">{b.month} 月入帳</span></div>
+                <div className="flex items-center gap-2 text-sm"><Fit className="flex-1 min-w-0 font-medium">{b.name||'（未命名）'}</Fit><Fit className="w-24 text-zinc-600">{fmt(b.amt)}</Fit><span className="text-xs text-zinc-500 w-16 text-right">{b.month} 月入帳</span><BI n="square-pen" label="編輯" onClick={()=>setBEd(b.id)}/></div>
                 {(b.inj||[]).map(i=><div key={i.id} className="text-[11px] text-zinc-500 pl-2 mt-0.5">→ {i.cat||'未選分類'} {i.ratio||0}%（{fmt(b.amt*(i.ratio||0)/100)}）</div>)}
                 {(()=>{const left=100-Math.min(100,sumBy(b.inj||[],i=>i.ratio||0)); return left>0&&b.amt>0?<div className="text-[11px] text-amber-600 pl-2 mt-0.5">尚有 {left}% 未分配（{fmt(b.amt*left/100)}）</div>:null;})()}
               </>}
             </div>))}
-            {bEdit&&<div className="mt-2"><BI onClick={()=>setD(p=>({...p,bonuses:[...p.bonuses,{id:uid(),name:'',amt:0,month:12,inj:[]}]}))} label="新增獎金" text="新增獎金" n="message-circle-plus" s={16}/></div>}
+            <div className="mt-2"><BI onClick={()=>{const id=uid();setD(p=>({...p,bonuses:[...p.bonuses,{id,name:'',amt:0,month:12,inj:[]}]}));setBEd(id);}} label="新增獎金" text="新增獎金" n="message-circle-plus" s={16}/></div>
           </div>}
         </div>
       </div>

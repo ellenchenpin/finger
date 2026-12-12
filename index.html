@@ -740,8 +740,8 @@ function FundCard({d,fund}) {
   const fc=fundCalc(d,fund);
   const msg=fund.target<=0?'尚未設定目標':fc.months==null?'依目前月分配無法達成':fc.months===0?'已達成':(()=>{const dt=addMonths(fc.months);return `預計 ${dt.getFullYear()}/${pad(dt.getMonth()+1)} ・距離 ${fmtDur(fc.months)}`;})();
   return (<Card className="p-4"><div className="flex items-end justify-between gap-3"><div className="min-w-0 flex-1"><div className="text-sm font-semibold"><TT n="piggy-bank">未來基金</TT></div><div className="text-xs text-zinc-500 mt-1 whitespace-normal leading-4">{msg}</div></div>
-    <Fit className="shrink-0 max-w-[55%] text-2xl font-medium tabular-nums leading-8 text-right text-amber-600">{fund.rate.toFixed(2)}%</Fit></div>
-    <Bar pct={fund.rate} color="bg-amber-500"/>
+    <Fit className="shrink-0 max-w-[55%] text-2xl font-medium tabular-nums leading-8 text-right text-[#D68B4D]">{fund.rate.toFixed(2)}%</Fit></div>
+    <Bar pct={fund.rate} color="bg-[#D68B4D]"/>
     <div className="grid grid-cols-2 gap-3 mt-2 tabular-nums" aria-label="未來基金目標"><div className="min-w-0"><div className="text-[11px] text-zinc-400 leading-4">目標資產</div><Fit className="text-sm text-zinc-700">{fmt(fund.target)}</Fit></div><div className="min-w-0 text-right"><div className="text-[11px] text-zinc-400 leading-4">已準備</div><Fit className="text-sm text-zinc-700 text-right">{fmt(fund.saved)}</Fit></div></div></Card>);
 }
 function AiCard({title,items,risk,onRisk}) {
@@ -1149,7 +1149,9 @@ function PageDetail({d,setD,c}) {
   const allocated=sumBy(d.allocation,catTotal), salary=monthInc(d), bal=salary-allocated;
   const ai=annualInfo(d);
   const catSum=names=>sumBy(d.allocation.filter(c=>names.includes(c.label)),catTotal);   // 收折摘要：開銷=必要+選擇；理財=投資理財+未來基金
-  const catBg=l=>l==='必要開銷'||l==='選擇消費'?'bg-black':l==='投資理財'?'bg-purple-600':l==='未來基金'?'bg-green-600':'bg-zinc-500';
+  const catBg=l=>l==='必要開銷'||l==='選擇消費'?'bg-black':l==='投資理財'?'bg-purple-600':l==='未來基金'?'bg-[#D68B4D]':'bg-zinc-500',
+    Tag=({bg,children})=><div className={`w-24 shrink-0 px-2 py-2 ${bg} text-white text-sm font-medium leading-5 rounded-tl-2xl rounded-tr-sm rounded-bl-2xl rounded-br-2xl`}><Fit center className="text-center">{children}</Fit></div>,   // 標籤等寬（文字過長自動縮小）
+    updInc=(id,patch)=>setD(p=>({...p,incomes:(p.incomes||[]).map(x=>x.id===id?{...x,...patch}:x)}));
   const base=salary>0?salary:allocated, pctOf=v=>base>0?Math.round(v/base*100)+'%':'—';
   const items=[{k:'美股',v:c.us,c:'#6d28d9'},{k:'台股',v:c.tw,c:'#a78bfa'},{k:'定存',v:c.td,c:'#15803d'},{k:'高利活存',v:c.hy,c:'#22c55e'},{k:'現金',v:c.demand,c:'#9ca3af'}];
   const R=120,cx=120,cy=120,tw=items.reduce((s,h)=>s+h.v,0); let a=Math.PI;
@@ -1243,20 +1245,40 @@ function PageDetail({d,setD,c}) {
       <div className="px-4 h-14 flex items-center gap-2 cursor-pointer" onClick={()=>tsec('alloc')}><div className="flex-1 min-w-0"><div className="text-sm font-semibold leading-5"><TT n="sliders-horizontal">現金分配</TT></div>{!sec.alloc&&<div className="text-[11px] text-zinc-500 leading-4 truncate">開銷 {fmt(catSum(['必要開銷','選擇消費']))}・理財 {fmt(catSum(['投資理財','未來基金']))}</div>}</div><BI onClick={e=>{e.stopPropagation();addCat();setSec(o=>({...o,alloc:true}));}} label="新增" n="message-circle-plus" s={16}/><Chev open={sec.alloc}/></div>
       {sec.alloc&&<>
       <div className="px-4">
-        <div className="min-h-12 flex items-center gap-1 text-xs">
-          <div className="flex-1 min-w-0 text-center"><div className="text-[10px] text-zinc-400">固定分配</div><div className="flex items-center justify-center gap-1"><Fit className="text-sm font-semibold">{fmt(salary)}</Fit><button onClick={()=>setIncSheet(true)} aria-label="編輯固定分配" className="shrink-0 text-zinc-400"><Ic n="pen-line" s={14}/></button></div></div>
-          <span className="shrink-0 text-zinc-400">−</span>
-          <div className="flex-1 min-w-0 text-center"><div className="text-[10px] text-zinc-400">已分配</div><Fit className="text-sm font-semibold">{fmt(allocated)}</Fit></div>
-          <span className="shrink-0 text-zinc-400">=</span>
-          <div className="flex-1 min-w-0 text-center"><div className="text-[10px] text-zinc-400">餘額</div><Fit className={`text-sm font-semibold ${bal<0?'text-red-600':'text-green-700'}`}>{fmt(bal)}</Fit></div>
+        <div className="min-h-12 flex items-end gap-1 text-xs pb-2 pt-1">
+          <div className="flex-1 min-w-0 text-center"><div className="text-[10px] text-zinc-400">固定分配</div><Fit center className="text-sm font-semibold">{fmt(salary)}</Fit></div>
+          <span className="shrink-0 text-zinc-400 h-5 leading-5">−</span>
+          <div className="flex-1 min-w-0 text-center"><div className="text-[10px] text-zinc-400">已分配</div><Fit center className="text-sm font-semibold">{fmt(allocated)}</Fit></div>
+          <span className="shrink-0 text-zinc-400 h-5 leading-5">=</span>
+          <div className="flex-1 min-w-0 text-center"><div className="text-[10px] text-zinc-400">餘額</div><Fit center className={`text-sm font-semibold ${bal<0?'text-red-600':'text-green-700'}`}>{fmt(bal)}</Fit></div>
         </div>
-        {salary>0&&<div className="text-[11px] text-zinc-500 leading-4 whitespace-normal pb-1"><div>年收入 {fmt(ai.inc)}（每月收入 × 12 ＋ 預期獎金 {fmt(ai.bonus)}）</div><div>全年已分配 {fmt(ai.al)}，{ai.free>=0?'未分配':'超出'} {fmt(Math.abs(ai.free))}</div></div>}
+        {salary>0&&ai.inc>0&&<div className="flex items-center gap-1 text-xs leading-4 pb-1" aria-hidden={false}>{/* 小字左緣對齊上方「固定分配」文字：與上排同樣的欄位結構 */}
+          <div className="flex-1 min-w-0 relative h-4"><div className="absolute left-1/2 -ml-5 whitespace-nowrap text-[11px] text-zinc-500">年收入 {fmt(ai.inc)}・已分配 {Math.round(ai.al/ai.inc*100)}%</div></div>
+          <span className="shrink-0 invisible">−</span><div className="flex-1"/><span className="shrink-0 invisible">=</span><div className="flex-1"/></div>}
       </div>
       <div className="px-4 pt-3 flex flex-col">
+        <div>
+          <div className="min-h-12 py-2 flex items-center gap-2 cursor-pointer min-w-0" onClick={()=>tog('inc')}>
+            <Tag bg="bg-green-600">固定分配</Tag>
+            <Chev open={open.inc}/>
+            <Fit className="flex-1 min-w-0 text-sm text-zinc-500">{fmt(salary)}</Fit>
+            <span className="w-10"/>
+          </div>
+          {open.inc&&<div className="pb-2">
+            <div className="flex gap-2 items-center py-1"><div className="flex-1 min-w-0 h-9 px-3 flex items-center rounded-lg border border-neutral-200 bg-neutral-50 text-sm text-zinc-600">薪水（每月）</div><NumBox value={d.salary||0} onChange={v=>setD(p=>({...p,salary:v}))} className="w-24 h-9 px-3 text-sm"/><span className="w-[46px] shrink-0"/></div>
+            {(d.incomes||[]).map(x=>(<div key={x.id} className="py-1">
+              <div className="flex gap-2 items-center"><Txt value={x.name} onChange={v=>updInc(x.id,{name:v})} ph="名稱（例如：租金、副業）" className="flex-1"/>
+                <NumBox value={x.amt} onChange={v=>updInc(x.id,{amt:v})} className="w-24 h-9 px-3 text-sm"/>
+                <Btn danger onClick={()=>setD(p=>({...p,incomes:(p.incomes||[]).filter(y=>y.id!==x.id)}))}>✕</Btn></div>
+              <label className="flex items-center gap-2 pt-1 pl-1 text-xs text-zinc-600"><input type="checkbox" checked={!!x.retire} onChange={e=>updInc(x.id,{retire:e.target.checked})}/>退休後仍持續</label></div>))}
+            <BI n="message-circle-plus" label="新增其他收入" onClick={()=>setD(p=>({...p,incomes:[...(p.incomes||[]),{id:uid(),name:'',amt:0,retire:false}]}))}/>
+            <div className="flex justify-between text-xs text-zinc-500 border-t-[0.5px] border-neutral-300 mt-1 pt-1.5"><span>每月收入合計</span><span>{fmt(salary)}</span></div>
+          </div>}
+        </div>
         {d.allocation.map(cat=>(
           <div key={cat.id}>
             <div className="min-h-12 py-2 flex items-center gap-2 cursor-pointer min-w-0" onClick={()=>tog(cat.id)}>
-              <Fit className={`max-w-[38%] px-4 py-2 ${catBg(cat.label)} text-white text-sm font-medium leading-5 rounded-tl-2xl rounded-tr-sm rounded-bl-2xl rounded-br-2xl`}>{cat.label}</Fit>
+              <Tag bg={catBg(cat.label)}>{cat.label}</Tag>
               <Chev open={open[cat.id]}/>
               <Fit className="flex-1 min-w-0 text-sm text-zinc-500">{fmt(catTotal(cat))}</Fit>
               <span className="w-10 text-right text-xs font-medium text-zinc-400">{pctOf(catTotal(cat))}</span>
@@ -1311,7 +1333,6 @@ function PageDetail({d,setD,c}) {
       :(()=>{const k=pie==='定存'?'fixed':'demand';return <>{d.accounts.filter(a=>{ if(k==='fixed') return true; const hi=((a.m&&a.m.demand&&a.m.demand.rate)||0)>=DEAD_RATE; return pie==='高利活存'?hi:!hi; }).map(a=>{const m=(a.m&&a.m[k])||{};return <div key={a.id} className="flex justify-between gap-2 text-sm py-1.5 border-b-[0.5px] border-neutral-200"><span>{a.name}</span><span>{fmt(a[k])}<span className="text-[10px] text-zinc-400">　{m.rate||0}%{m.exp?` · 到期 ${fmtDate(m.exp)}`:''}</span></span></div>;})}</>;})()}
     </Sheet>}
     {recForm&&(()=>{ const h=d.holdings.find(x=>x.id===recForm); return h?<RecForm h={h} onSave={v=>addRec(h,v)} onClose={()=>setRecForm(null)}/>:null; })()}
-    {incSheet&&<IncomeSheet d={d} setD={setD} onClose={()=>setIncSheet(false)}/>}
     {stForm&&<StockForm kind={stForm.kind} d={d} hid={stForm.hid} onSubmit={doTrade} onClose={()=>setStForm(null)}/>}
   </div>);
 }

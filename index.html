@@ -906,7 +906,7 @@ function PageMy({d,setD,fund,c,mom}) {
     </Sheet>}
     {sheet==='snap'&&<Sheet title="總資產快照" icon="fingerprint-pattern" onClose={()=>setSheet(null)}>
       <button type="button" onClick={()=>{setSnapNote('');setSheet('snapNew');}} className="w-full h-11 rounded-lg bg-black text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"><Ic n="plus" s={16}/>記錄現在</button>
-      <div className="text-[11px] text-zinc-500 mt-2 mb-1 leading-4">大額變動，可留下快照，選「在圖上顯示」可在資產變化圖畫出對照線。</div>
+      <div className="h-2"/>
       {!snapsAll.length&&<div className="text-xs text-zinc-400 py-4 text-center">尚無紀錄，大跌時按「記錄現在」</div>}
       {[...snapsAll].map((x,i,a)=>({x,prev:a[i-1]})).reverse().map(({x,prev})=>{ const vs=c.total-x.total, vp=x.total>0?vs/x.total*100:null, on=snapRef===x.id, dd=prev?x.total-prev.total:null;
         return (<LP key={x.id} onLong={()=>{ if(confirm('刪除這筆快照？')){ setD(p=>({...p,snaps:(p.snaps||[]).filter(y=>y.id!==x.id)})); if(snapRef===x.id) setSnapRef(null); } }} className={`py-2.5 border-b-[0.5px] border-neutral-200 text-xs ${on?'bg-amber-50 -mx-2 px-2 rounded-lg':''}`}>
@@ -1397,8 +1397,7 @@ function PageGoals({d,setD,fund}) {
     {!payAcs.length&&<div className="mt-2 text-[11px] text-amber-600 whitespace-normal leading-4">尚未指定未來基金帳戶，未來基金金額為 0。到「資產細節 → 銀行帳戶」展開帳戶，勾選「未來基金帳戶」（可複選），未來基金就會等於勾選帳戶的活存餘額加總。</div>}
     {payAcs.length>0&&<div className="mt-2 text-[11px] text-zinc-400 whitespace-normal leading-4">未來基金 = {payAcs.map(a=>`「${a.name}」`).join('、')}的活存餘額{payAcs.length>1?'加總':''}。</div>}
     <div className="mt-6 flex items-center justify-between"><div className="text-sm font-semibold"><TT n="piggy-bank">未來基金項目</TT></div><BI n="message-circle-plus" label="新增項目" onClick={()=>openForm('goal')}/></div>
-    {cats.length>1&&<div className="mt-2" aria-label="未來基金分類"><div className="flex gap-1.5 overflow-x-auto pb-0.5">{cats.map(k=>{const on=catSel===k; return <button key={k} type="button" aria-pressed={on} aria-label={`分類 ${k==='all'?'全部':PRI[k].l}`} onClick={()=>setCatF(k)} className={`h-7 px-3 rounded-full text-xs shrink-0 inline-flex items-center gap-1.5 ${on?'bg-[#D68B4D] text-white font-medium':'bg-neutral-100 text-zinc-600'}`}>{k!=='all'&&<i className="w-1.5 h-1.5 rounded-full" style={{background:on?'#fff':PRI[k].c}}/>}{k==='all'?'全部':PRI[k].l}<span className={`text-[10px] tabular-nums ${on?'text-white/80':'text-zinc-400'}`}>{catN(k)}</span></button>;})}</div>
-      <div className="text-[10px] text-zinc-400 mt-1.5 tabular-nums">{catSel==='all'?'全部進行中':`${PRI[catSel].l}優先級`}：{catN(catSel)} 項・預算 {fmt(catS(catSel))}</div></div>}
+    {cats.length>1&&<div className="mt-2" aria-label="未來基金分類"><div className="flex gap-1.5 overflow-x-auto pb-0.5">{cats.map(k=>{const on=catSel===k; return <button key={k} type="button" aria-pressed={on} aria-label={`分類 ${k==='all'?'全部':PRI[k].l}`} onClick={()=>setCatF(k)} className={`h-7 px-3 rounded-full text-xs shrink-0 inline-flex items-center gap-1.5 ${on?'bg-[#D68B4D] text-white font-medium':'bg-neutral-100 text-zinc-600'}`}>{k!=='all'&&<i className="w-1.5 h-1.5 rounded-full" style={{background:on?'#fff':PRI[k].c}}/>}{k==='all'?'全部':PRI[k].l}<span className={`text-[10px] tabular-nums ${on?'text-white/80':'text-zinc-400'}`}>{catN(k)}</span></button>;})}</div></div>}
     <div className="mt-1">
       <div className={`${GR} h-7 border-b-[0.5px] border-neutral-300 text-xs font-semibold text-zinc-500`}><span/><span>項目</span><span className="text-right mr-3">預算</span><span className="text-center">狀態</span></div>
       {sortedG.map(g=>{ const [stT,stC]=stOf(g), payable=!g.done&&GI[g.id]&&(GI[g.id].st==='ready'||GI[g.id].st==='due'); return (
@@ -1576,7 +1575,7 @@ function PageLedger({d,setD,onEdit,onInfo}) {
           <div className="h-1.5 rounded-full bg-zinc-100 overflow-hidden my-1.5"><div className="h-full rounded-full" style={{width:Math.min(100,sp/b*100)+'%',background:over?'#7F1D1D':bar}}/></div>
           <div className="flex items-center justify-end gap-2 text-[13px] tabular-nums" style={{color:over?'#7F1D1D':tx}}>
             {over&&<span className="mr-auto px-1.5 py-px rounded bg-[#7F1D1D] text-white text-[11px] font-semibold">已超支！</span>}
-            <span>已花 {fmt(sp)}・剩餘 <b className="font-semibold">{over?'-':''}{fmt(Math.abs(rem))}</b></span></div></div>)
+            <span><span className="text-zinc-500">已花 {fmt(sp)}</span>・剩餘 <b className="font-semibold">{over?'-':''}{fmt(Math.abs(rem))}</b></span></div></div>)
         :(<div key={g} className="flex justify-between text-[13px]"><span className="font-semibold text-zinc-800">{l}</span><span className="text-zinc-400">預算未設定</span></div>); })}
     </Card>
     {catEd&&<CatSheet d={d} type={catEd} onSave={saveCats} onClose={()=>setCatEd(null)}/>}

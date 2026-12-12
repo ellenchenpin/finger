@@ -486,6 +486,8 @@ function addSnap(p,mode,vals){   // 不覆寫既有紀錄：該月份已有快�
 
 /* ============ 日期 / 月結 / 資料升級 ============ */
 const pad=n=>String(n).padStart(2,'0');
+const nowTs=()=>{const t=new Date();return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}T${pad(t.getHours())}:${pad(t.getMinutes())}`;};   // 快照時間（本機時間，到分鐘）
+const fmtTs=ts=>String(ts||'').slice(5,10).replace('-','/')+' '+String(ts||'').slice(11,16);
 const todayISO=()=>{const t=new Date();return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;};
 const dateOrToday=v=>v||todayISO();   // 必填日期（記帳、股票交易）：清空 → 儲存時一律使用今天
 const fmtMD=iso=>String(iso||'').slice(5).replace('-','/');   // 11/03
@@ -818,10 +820,10 @@ function RecSheet({d,setD,onClose}) {
 }
 function PageMy({d,setD,fund,c,mom}) {
   const mp=v=>v==null?'資料不足':fmtPct(v);
-  const [rec,setRec]=useState(false), [tip,setTip]=useState(null), [sheet,setSheet]=useState(null), [yrSel,setYrSel]=useState(null), [fEdit,setFEdit]=useState(false), [fInfo,setFInfo]=useState(false), [fInfoA,setFInfoA]=useState(false), [narrow,setNarrow]=useState(()=>typeof window!=='undefined'&&window.innerWidth<640);
+  const [rec,setRec]=useState(false), [tip,setTip]=useState(null), [sheet,setSheet]=useState(null), [snapRef,setSnapRef]=useState(null), [snapNote,setSnapNote]=useState(''), [yrSel,setYrSel]=useState(null), [fEdit,setFEdit]=useState(false), [fInfo,setFInfo]=useState(false), [fInfoA,setFInfoA]=useState(false), [narrow,setNarrow]=useState(()=>typeof window!=='undefined'&&window.innerWidth<640);
   useEffect(()=>{const f=()=>setNarrow(window.innerWidth<640); window.addEventListener('resize',f); return ()=>window.removeEventListener('resize',f);},[]);
   const pct=v=>c.total>0?(v/c.total*100).toFixed(1)+'%':'—', f=fireCalc(d,c);
-  const cards=[['總資產',fmt(c.total),null,'較上月 '+mp(mom.total),null],
+  const cards=[['總資產',fmt(c.total),null,'較上月 '+mp(mom.total),'snap'],
     ['現金',fmt(c.cash),pct(c.cash),mp(mom.cash),'cash'],
     ['定存',fmt(c.fixed),pct(c.fixed),mp(mom.fixed),'fixed'],
     ['投資',fmt(c.invest),pct(c.invest),mp(mom.invest),'invest']];
@@ -831,7 +833,8 @@ function PageMy({d,setD,fund,c,mom}) {
   const years=[...new Set([...allH.map(r=>ymYear(r.ym)),nowY])].sort((a,b)=>a-b);   // 圖表年份取自實際資料 + 今年
   const yr=years.includes(yrSel)?yrSel:nowY, yi=years.indexOf(yr);
   const hs=allH.filter(r=>ymYear(r.ym)===yr).map(r=>({...r,m:ymMonth(r.ym)}));
-  const vals=hs.flatMap(r=>[r.total,r.cash,r.fixed,r.invest]);
+  const snapsAll=[...(d.snaps||[])].sort((a,b)=>a.ts.localeCompare(b.ts)), refS=snapsAll.find(x=>x.id===snapRef)||null;   // 快照（選填資料 d.snaps）；refS＝在圖上顯示的那一筆
+  const vals=[...hs.flatMap(r=>[r.total,r.cash,r.fixed,r.invest]),...(refS?[refS.total]:[])];
   // Y 軸：最小值固定 $0；最大值緊貼資料（最高值 ×1.04 留一點上方空間）。刻度優先用整齊級距（1／2／2.5／5×10ⁿ，3～5 格），整齊的級距會讓上限多出超過 3% 時，就改用「剛好蓋住資料」的 2 位有效數字級距（4～5 格，刻度間距仍相等）；資料變動時自動調整
   const dmax=Math.max(0,...vals), need=(dmax>0?dmax:500000)*1.04;
   let step=1, nT=5, bestMax=Infinity;
@@ -878,6 +881,7 @@ function PageMy({d,setD,fund,c,mom}) {
         {sol.length>1&&LINES.map(([k,,col])=><path key={k} d={pathOf(k,sol)} fill="none" stroke={col} strokeWidth={k==='total'?3:1.8} strokeLinejoin="round" strokeLinecap="round"/>)}
         {dash.length>1&&LINES.map(([k,,col])=><path key={'d'+k} d={pathOf(k,dash)} fill="none" stroke={col} strokeWidth={k==='total'?3:1.8} strokeDasharray="5 4" strokeLinecap="round"/>)}
         {hs.map(r=>LINES.map(([k,l,col])=><g key={r.m+k} style={{cursor:'pointer'}} onMouseEnter={()=>setTip({m:r.m,l,v:r[k]})} onClick={e=>{e.stopPropagation();setTip({m:r.m,l,v:r[k]});}}><circle cx={x(r.m)} cy={y(r[k])} r="9" fill="transparent"/><circle cx={x(r.m)} cy={y(r[k])} r={k==='total'?3.5:3} fill={r.ym===nowYM?'#fff':col} stroke={col} strokeWidth="1.5"/></g>))}
+        {refS&&(()=>{const ry=y(refS.total); return <g pointerEvents="none"><line x1="56" x2="336" y1={ry} y2={ry} stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="5 4"/><text x="60" y={ry<226?ry+12:ry-5} fontSize="9" fontWeight="600" fill="#b45309" stroke="#fff" strokeWidth="3" paintOrder="stroke">{fmtTs(refS.ts)}{refS.note?' '+refS.note:''} {fmt(refS.total)}</text></g>;})()}
         {tip&&(()=>{const tx=x(tip.m),ty=y(tip.v),w=150,bx=Math.min(Math.max(tx-w/2,4),357-w);return <g pointerEvents="none"><rect x={bx} y={ty-38} width={w} height="26" rx="6" fill="#18181b" opacity=".92"/><text x={bx+w/2} y={ty-21} fontSize="11" fill="#fff" textAnchor="middle">{`${tip.m}月 ${tip.l} ${fmt(tip.v)}`}</text></g>;})()}
       </svg>
     </Card>
@@ -899,6 +903,24 @@ function PageMy({d,setD,fund,c,mom}) {
         <div className="flex justify-between text-sm font-semibold"><span>{t}</span><span>{fmt(sum)}</span></div>
         {hs2.map(h=>{const v=holdVals(h),mv=v.mv*(cur==='USD'?(d.fx||32):1);return (<div key={h.id} className="flex justify-between gap-2 text-xs py-1.5 border-b-[0.5px] border-neutral-200"><span className="flex gap-2 min-w-0"><span className="inline-block w-[5.5em] shrink-0 truncate">{h.ticker}</span><span>{Math.round(v.sh*1000)/1000} 股</span></span><span>{fmt(mv)}　<span className={v.pl>=0?'text-red-600':'text-green-700'}>{v.pl>=0?'+':''}{v.plPct.toFixed(1)}%</span></span></div>);})}
         {!hs2.length&&<div className="text-xs text-zinc-400 py-1.5">尚無持股</div>}</div>);})}
+    </Sheet>}
+    {sheet==='snap'&&<Sheet title="總資產快照" icon="fingerprint-pattern" onClose={()=>setSheet(null)}>
+      <button type="button" onClick={()=>{setSnapNote('');setSheet('snapNew');}} className="w-full h-11 rounded-lg bg-black text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"><Ic n="plus" s={16}/>記錄現在</button>
+      <div className="text-[11px] text-zinc-500 mt-2 mb-1 leading-4">目前總資產 {fmt(c.total)}　大跌或大額變動時按一下，留下當下的數字；選「在圖上顯示」可在資產變化圖畫出對照線。</div>
+      {!snapsAll.length&&<div className="text-xs text-zinc-400 py-4 text-center">尚無紀錄，大跌時按「記錄現在」</div>}
+      {[...snapsAll].map((x,i,a)=>({x,prev:a[i-1]})).reverse().map(({x,prev})=>{ const vs=c.total-x.total, vp=x.total>0?vs/x.total*100:null, on=snapRef===x.id, dd=prev?x.total-prev.total:null;
+        return (<LP key={x.id} onLong={()=>{ if(confirm('刪除這筆快照？')){ setD(p=>({...p,snaps:(p.snaps||[]).filter(y=>y.id!==x.id)})); if(snapRef===x.id) setSnapRef(null); } }} className={`py-2.5 border-b-[0.5px] border-neutral-200 text-xs ${on?'bg-amber-50 -mx-2 px-2 rounded-lg':''}`}>
+          <div className="flex items-baseline justify-between gap-2"><span className="text-zinc-500">{fmtTs(x.ts)}</span><Fit right className="min-w-0 text-[13px] font-semibold tabular-nums">{fmt(x.total)}</Fit></div>
+          <div className="flex items-baseline justify-between gap-2 mt-0.5"><span className="min-w-0 truncate text-zinc-600">{x.note||''}</span>{dd==null?<span className="text-zinc-400 text-[11px] shrink-0">第一筆</span>:<span className={`shrink-0 text-[11px] font-medium ${dd>=0?'text-green-700':'text-red-600'}`}>{dd>=0?'▲ +':'▼ -'}{fmt(Math.abs(dd))}（{fmtPct(x.total>0&&prev?dd/prev.total*100:null)}）</span>}</div>
+          <div className="flex items-center justify-between gap-2 mt-1.5"><span className="text-[11px] text-zinc-600">目前較當時 <span className={`font-medium ${vs>=0?'text-green-700':'text-red-600'}`}>{vs>=0?'▲ +':'▼ -'}{fmt(Math.abs(vs))}（{fmtPct(vp)}）</span></span>
+            <button type="button" onClick={e=>{e.stopPropagation();setSnapRef(on?null:x.id);}} className={`shrink-0 h-6 px-2 rounded-md border text-[11px] font-semibold ${on?'bg-amber-100 border-amber-400 text-amber-700':'border-neutral-300 text-zinc-600'}`}>{on?'✓ 圖上顯示中':'在圖上顯示'}</button></div>
+        </LP>); })}
+    </Sheet>}
+    {sheet==='snapNew'&&<Sheet title="記錄現在" icon="fingerprint-pattern" onClose={()=>setSheet('snap')}>
+      <div className="text-xs text-zinc-500 mb-1">{fmtTs(nowTs())}</div>
+      {[['總資產',c.total],['現金',c.cash],['定存',c.fixed],['投資',c.invest]].map(([l,v])=><Row key={l} l={l} v={v}/>)}
+      <Txt value={snapNote} onChange={setSnapNote} ph="備註（選填），例如：美股大跌" className="h-10 w-full mt-3"/>
+      <div className="mt-3"><SaveBtn onClick={()=>{ const e={id:uid(),ts:nowTs(),total:c.total,cash:c.cash,fixed:c.fixed,invest:c.invest,note:snapNote.trim()}; setD(p=>({...p,snaps:[...(p.snaps||[]),e]})); setSheet('snap'); }}>記錄</SaveBtn></div>
     </Sheet>}
     {sheet==='fire'&&(()=>{ const cf=f.cfg, A=f.assets, setF=patch=>setD(p=>({...p,fire:{...(p.fire||{}),...patch}})); const cv={demand:c.demand+c.hy,td:c.td,us:c.us,tw:c.tw};
       const fundSaved=poolOf(d), useShort=cf.exShort!=null?cf.exShort:(cf.shortAmt||0)>0;

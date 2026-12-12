@@ -908,7 +908,7 @@ function PageMy({d,setD,fund,c,mom}) {
     {sheet==='snap'&&<Sheet title="總資產快照" icon="fingerprint-pattern" onClose={()=>setSheet(null)}>
       <button type="button" onClick={()=>{setSnapNote('');setSheet('snapNew');}} className="w-full h-11 rounded-lg bg-black text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"><Ic n="plus" s={16}/>記錄現在</button>
       <div className="text-[11px] text-zinc-500 mt-2 mb-1 leading-4">大額變動時可留下快照，選「在圖上顯示」可在資產變化圖畫出對照線。</div>
-      {!snapsAll.length&&<div className="text-xs text-zinc-400 py-4 text-center">尚無紀錄，大跌時按「記錄現在」</div>}
+      {!snapsAll.length&&<div className="text-xs text-zinc-400 py-4 text-center">尚無紀錄</div>}
       {[...snapsAll].map((x,i,a)=>({x,prev:a[i-1]})).reverse().map(({x,prev})=>{ const vs=c.total-x.total, vp=x.total>0?vs/x.total*100:null, on=snapRef===x.id, dd=prev?x.total-prev.total:null;
         return (<LP key={x.id} onLong={()=>{ if(confirm('刪除這筆快照？')){ setD(p=>({...p,snaps:(p.snaps||[]).filter(y=>y.id!==x.id)})); if(snapRef===x.id) setSnapRef(null); } }} className={`py-2.5 border-b-[0.5px] border-neutral-200 text-xs ${on?'bg-amber-50 -mx-2 px-2 rounded-lg':''}`}>
           <div className="flex items-baseline justify-between gap-2"><span className="text-zinc-500">{fmtTs(x.ts)}</span><Fit right className="min-w-0 text-[13px] font-semibold tabular-nums">{fmt(x.total)}</Fit></div>

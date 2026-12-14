@@ -144,6 +144,10 @@ function StockPick({value,onChange,onPick,cur,ph,className}){
     </div>}
   </div>);
 }
+const holdLabel=h=>h.cur==='USD'?(h.short||'').trim():(needName(h)?'':h.name);   // 美股只顯示自己設定的簡稱；台股顯示正式名稱
+const nf=(n,dp)=>(Math.round((n||0)*Math.pow(10,dp))/Math.pow(10,dp)).toLocaleString('en-US',{maximumFractionDigits:dp});
+const amt0=n=>HIDE?'••••':Math.round(n||0).toLocaleString('en-US');                 // 金額（不加幣別符號，幣別看分組標題）
+const sgn=n=>HIDE?'••••':(n>0?'+':n<0?'-':'')+Math.abs(Math.round(n||0)).toLocaleString('en-US');
 function holdVals(h){   // 依交易紀錄（日期、輸入先後）逐筆重算；成本含買進手續費；賣出 = 扣手續費與交易稅後的淨額
   const ts=h.trades.map((t,i)=>[t,i]).sort((a,b)=>a[0].date.localeCompare(b[0].date)||a[1]-b[1]).map(x=>x[0]);
   let sh=0,cost=0,div=0,realized=0,oversold=false;
@@ -1259,15 +1263,18 @@ function PageDetail({d,setD,c}) {
     <Acc title={<TT n="chart-candlestick">股票持股</TT>} sub={`${d.holdings.length} 檔 · 總市值 ${fmt(mvAll)}`} open={sec.stock} onToggle={()=>tsec('stock')} right={<><button type="button" onClick={refreshPx} aria-label="更新報價／匯率" title="更新報價／匯率" className="px-1.5 h-8 shrink-0 inline-flex items-center justify-center text-zinc-600"><span className={pxBusy?'animate-spin':''}><Ic n="refresh-cw" s={16}/></span></button><BI onClick={e=>{e.stopPropagation();setStForm({kind:'new'});}} label="新增" n="message-circle-plus" s={16}/></>}>
       {!d.holdings.length&&<div className="text-xs text-zinc-400 py-3 whitespace-normal">尚無持股。按右上角的新增，輸入股數、平均成本與現價就可以建檔。現價每個交易日收盤後自動更新。</div>}
       {hsorted.map((h,i)=>{const v=holdVals(h);return (
-        <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股':'台股'}{(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw); return src&&src.date?<span className="font-normal text-zinc-400">・{pxDate(src.date)}收盤價</span>:null;})()}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className={fxEdit?'text-green-600':'text-zinc-400'}><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg -mx-2 px-2':''}`}>
+        <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股（USD）':'台股（TWD）'}{(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw); return src&&src.date?<span className="font-normal text-zinc-400">・{pxDate(src.date)}收盤價</span>:null;})()}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className={fxEdit?'text-green-600':'text-zinc-400'}><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg -mx-2 px-2':''}`}>
           <div className="py-2 flex items-center gap-2 cursor-pointer" onClick={()=>tog('h'+h.id)}>
-            <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5 min-w-0"><span className="text-sm font-semibold shrink-0">{h.ticker}</span><Fit right className="flex-1 text-right text-[11px] text-zinc-500 min-w-0">{(Math.round(v.sh*1000)/1000).toLocaleString('en-US')} 股</Fit></div><div className="text-[11px] text-zinc-500 truncate">{needName(h)?'\u00a0':h.name}</div></div>
-            <div className="w-[76px] min-w-0 text-right"><Fit right className="text-sm">{(Math.round(h.price*100)/100).toLocaleString('en-US')}</Fit><Fit right className="text-[11px] text-zinc-400">均價 {(Math.round(v.avg*100)/100).toLocaleString('en-US')}</Fit></div>
-            <div className="w-[120px] min-w-0 text-right"><Fit right className="text-sm font-semibold">{fmtC(v.mv,h.cur)}</Fit><Fit right className={`text-[11px] font-medium ${v.pl>=0?'text-red-600':'text-green-700'}`}>{v.pl>=0?'+':''}{fmtC(v.pl,h.cur)}（{v.plPct.toFixed(1)}%）</Fit></div>
+            <div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">{h.ticker}</div><div className="text-[11px] text-zinc-500 truncate">{holdLabel(h)||'\u00a0'}</div></div>
+            <div className="w-[76px] min-w-0 text-right"><Fit right className="text-sm">{(Math.round(h.price*100)/100).toLocaleString('en-US')}</Fit><Fit right className="text-[11px] text-zinc-400">{nf(v.sh,1)} 股</Fit></div>
+            <div className="w-[96px] min-w-0 text-right"><Fit right className="text-sm font-semibold">{amt0(v.mv)}</Fit><Fit right className={`text-[11px] font-medium ${v.pl>=0?'text-red-600':'text-green-700'}`}>{v.pl>0?'+':''}{v.plPct.toFixed(1)}%</Fit></div>
             <Chev open={open['h'+h.id]}/>
           </div>
           {open['h'+h.id]&&<div className="pb-3">
-            <Num label={`現價（${h.cur}）`} value={h.price} onChange={v2=>setHold(h.id,{price:v2})} box="w-24 h-9 px-3 text-sm"/>
+            <div className="grid grid-cols-3 gap-1.5 mt-0.5">{[['持有股數',nf(v.sh,3)],['均價',nf(v.avg,2)],['總成本',amt0(v.cost)],['未實現損益',sgn(v.pl),v.pl],['已實現損益',sgn(v.realized),v.realized],['股息累計',amt0(v.div)]].map(([k,val,c])=>(
+              <div key={k} className="bg-white rounded-lg px-2 py-1.5 min-w-0"><div className="text-[11px] text-zinc-500">{k}</div><Fit className={`text-sm ${c==null||c===0?'':c>0?'text-red-600':'text-green-700'}`}>{val}</Fit></div>))}</div>
+            <div className="mt-1.5"><Num label={`現價（${h.cur}）`} value={h.price} onChange={v2=>setHold(h.id,{price:v2})} box="w-24 h-9 px-3 text-sm"/></div>
+            {h.cur==='USD'&&<label className="flex items-center justify-between gap-3 py-1.5 text-sm"><span className="shrink-0">簡稱</span><Txt value={h.short||''} onChange={v2=>setHold(h.id,{short:v2})} ph="例如：全球股票" className="w-40 h-9"/></label>}
             {(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw), ok=src&&src.px&&src.px[String(h.ticker||'').trim().toUpperCase()]>0; return PX&&!ok&&<div className="text-[11px] text-zinc-400 mt-1">找不到自動報價，請手動輸入現價</div>;})()}
             <div className="flex items-center justify-between mt-2"><span className="text-xs font-semibold text-zinc-500"><TT n="calendar-sync">定期定額</TT></span><BI gray n="message-circle-plus" label="新增定期定額" onClick={()=>setRecForm(h.id)}/></div>
             {!recOf(h).length&&<div className="text-[11px] text-zinc-400 py-1">尚未設定。設定後，每月到扣款日開啟 app 時，主頁會提醒你輸入買到的股數。</div>}
@@ -1284,8 +1291,6 @@ function PageDetail({d,setD,c}) {
                 <Fit className="flex-1 min-w-0 text-zinc-600">{t.type==='div'?fmtC(t.amt,h.cur):`${Math.round(t.shares*1000)/1000} 股 @ ${Math.round(t.price*100)/100}${t.fee?` 費${Math.round(t.fee*100)/100}`:''}${t.tax?` 稅${Math.round(t.tax*100)/100}`:''}`}</Fit>
                 {t.acct&&t.cashT?<span className="shrink-0 px-1 rounded bg-neutral-200 text-[9px] text-zinc-600">{t.cashT<0?'扣款':'入帳'}</span>:null}<button onClick={()=>delTrade(h.id,t.id)} className="text-zinc-400">✕</button></div>))}
               {more&&<button onClick={()=>setTradeAll(o=>({...o,[h.id]:!o[h.id]}))} className="w-full text-center text-[11px] text-zinc-500 py-1.5">{tradeAll[h.id]?'收合':`顯示全部 ${all.length} 筆`}</button>}</>; })()}
-            <div className="flex justify-between text-xs mt-2"><span className="font-semibold text-zinc-500">已實現損益<span className="font-normal text-zinc-400">（估算）</span></span><span className={v.realized>=0?'text-red-600':'text-green-700'}>{v.realized>=0?'+':''}{fmtC(v.realized,h.cur)}</span></div>
-            <div className="flex justify-between text-xs mt-1"><span className="font-semibold text-zinc-500">股息累計</span><span>{fmtC(v.div,h.cur)}</span></div>
             <div className="flex flex-wrap gap-2 mt-2"><Btn red onClick={()=>setStForm({kind:'buy',hid:h.id})}>加碼</Btn><Btn green onClick={()=>setStForm({kind:'sell',hid:h.id})}>減碼</Btn><Btn gray onClick={()=>setStForm({kind:'div',hid:h.id})}>股息</Btn><Btn gray onClick={()=>setStForm({kind:'adj',hid:h.id})}>校正</Btn><Btn gray danger onClick={()=>delHold(h)}>刪除持股</Btn></div>
           </div>}
         </div></div>);})}

@@ -26,12 +26,12 @@ jobs:
       - run: node scripts/update-prices.mjs
       - name: 有變動才 commit
         run: |
-          if git diff --quiet -- prices.json && git ls-files --error-unmatch prices.json >/dev/null 2>&1; then
+          if [ -z "$(git status --porcelain -- prices.json names.json)" ]; then
             echo "沒有變動"; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898733+github-actions[bot]@users.noreply.github.com"
-          git add prices.json
+          git add prices.json names.json
           git commit -m "更新股價 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
           git push
           echo "CHANGED=1" >> "$GITHUB_ENV"

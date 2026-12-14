@@ -115,6 +115,35 @@ function applyPrices(p,px){
   if(!changed&&!fx) return p;   // 沒有變動就回傳原物件，不會觸發儲存
   return {...p,holdings,...(fx?{fx}:{})};
 }
+// 股票名稱：names.json（排程一起更新），新增持股時搜尋、列表顯示名稱用；需要時才下載
+let NAMES_P=null;
+const loadNames=()=>NAMES_P||(NAMES_P=fetch('names.json').then(r=>r.ok?r.json():null).catch(()=>null).then(n=>{ if(!n) NAMES_P=null; return n; }));
+const needName=h=>!h.name||h.name===h.ticker;
+function fillNames(p,nm){   // 只補「還沒有名稱」的持股，不改已有的名稱
+  if(!nm) return p; let changed=false;
+  const holdings=(p.holdings||[]).map(h=>{ if(!needName(h)) return h; const n=(h.cur==='USD'?nm.us:nm.tw)[String(h.ticker||'').trim().toUpperCase()]; if(!n) return h; changed=true; return {...h,name:n}; });
+  return changed?{...p,holdings}:p;
+}
+function searchStocks(nm,q,cur){   // 代號開頭相符優先，其次代號包含、名稱包含；cur 有指定就只找該市場
+  q=String(q||'').trim(); if(!nm||!q) return []; const Q=q.toUpperCase(), lq=q.toLowerCase(), out=[];
+  [['TWD',nm.tw],['USD',nm.us]].forEach(([c,m])=>{ if(cur&&cur!==c||!m) return;
+    for(const k in m){ const r=k.startsWith(Q)?0:k.includes(Q)?1:m[k].toLowerCase().includes(lq)?2:-1; if(r>=0) out.push({code:k,name:m[k],cur:c,r:r*10+(k===Q?-5:0)+Math.min(k.length,9)/10}); } });
+  return out.sort((a,b)=>a.r-b.r).slice(0,6);
+}
+// 股票輸入框＋搜尋提示：可輸入代號或名稱，點選後帶入代號、名稱、市場與收盤價
+function StockPick({value,onChange,onPick,cur,ph,className}){
+  const [nm,setNm]=useState(null), [open,setOpen]=useState(false);
+  useEffect(()=>{ let on=true; loadNames().then(n=>{ if(on) setNm(n); }); return ()=>{on=false;}; },[]);
+  const list=open?searchStocks(nm,value,cur):[];
+  return (<div className="relative">
+    <input value={value} placeholder={ph} onChange={e=>{onChange(e.target.value);setOpen(true);}} onFocus={()=>setOpen(true)} onBlur={()=>setTimeout(()=>setOpen(false),150)} className={`h-9 rounded-lg border border-neutral-200 px-3 text-sm bg-white min-w-0 ${className||''}`}/>
+    {list.length>0&&<div className="absolute right-0 left-0 z-30 mt-1 bg-white border border-neutral-200 rounded-lg overflow-hidden shadow-sm">
+      {list.map(o=>(<button type="button" key={o.cur+o.code} onMouseDown={e=>e.preventDefault()} onClick={()=>{ const src=PX&&(o.cur==='USD'?PX.us:PX.tw); onPick({...o,price:src&&src.px&&src.px[o.code]||0}); setOpen(false); }}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm border-b-[0.5px] border-neutral-200 last:border-b-0 active:bg-neutral-100">
+        <span className="font-semibold shrink-0">{o.code}</span><span className="flex-1 min-w-0 truncate text-zinc-500 text-xs">{o.name}</span>{!cur&&<span className="shrink-0 text-[10px] text-zinc-400">{o.cur==='USD'?'美股':'台股'}</span>}</button>))}
+    </div>}
+  </div>);
+}
 function holdVals(h){   // 依交易紀錄（日期、輸入先後）逐筆重算；成本含買進手續費；賣出 = 扣手續費與交易稅後的淨額
   const ts=h.trades.map((t,i)=>[t,i]).sort((a,b)=>a[0].date.localeCompare(b[0].date)||a[1]-b[1]).map(x=>x[0]);
   let sh=0,cost=0,div=0,realized=0,oversold=false;
@@ -424,7 +453,7 @@ function applyTrade(p,sp){
       cashT=r2(toT(net)); trade={id:uid(),type:'sell',date:sp.date,shares:sp.shares,price:sp.price,fee,tax};
     }
   }
-  const base=h||{id:uid(),ticker:key,name:key,cur,ptype:sp.ptype==='etf'?'etf':'stock',price:sp.price0>0?sp.price0:sp.price,trades:[]};
+  const base=h||{id:uid(),ticker:key,name:sp.name||key,cur,ptype:sp.ptype==='etf'?'etf':'stock',price:sp.price0>0?sp.price0:sp.price,trades:[]};
   let nh={...base,trades:[...base.trades,trade]};
   if(!(nh.price>0)&&sp.price>0) nh={...nh,price:sp.price};
   if(sp.kind==='sell'){   // 賣出股數不得超過實際持有股數（同時依日期順序檢查）
@@ -1020,11 +1049,11 @@ function RecForm({h,onSave,onClose}) {   // 新增定期定額（提醒用）：
 }
 function StockForm({kind,d,hid,onSubmit,onClose}) {   // 簡易模式：平常只填股數與價格；日期／手續費／稅／銀行連動收在「進階」，預設手續費與稅為 0（不假裝比證券 app 更精準）
   const isNew=kind==='new', h=hid?d.holdings.find(x=>x.id===hid):null, hv=h?holdVals(h):null;
-  const [ticker,setTicker]=useState(''), [cur0,setCur]=useState('TWD'), [shares,setShares]=useState(0), [price,setPrice]=useState(0), [cost,setCost]=useState(0), [amt,setAmt]=useState(0), [date,setDate]=useState(todayISO()), [type,setType]=useState(isNew?'buy':kind), [acct,setAcct]=useState(''), [link,setLink]=useState(false), [fee,setFee]=useState(0), [tax,setTax]=useState(0), [adv,setAdv]=useState(false);
+  const [ticker,setTicker]=useState(''), [sname,setSname]=useState(''), [cur0,setCur]=useState('TWD'), [shares,setShares]=useState(0), [price,setPrice]=useState(0), [cost,setCost]=useState(0), [amt,setAmt]=useState(0), [date,setDate]=useState(todayISO()), [type,setType]=useState(isNew?'buy':kind), [acct,setAcct]=useState(''), [link,setLink]=useState(false), [fee,setFee]=useState(0), [tax,setTax]=useState(0), [adv,setAdv]=useState(false);
   const [aSh,setASh]=useState(hv?Math.round(hv.sh*1000)/1000:0), [aAvg,setAAvg]=useState(hv?Math.round(hv.avg*10000)/10000:0);
   const cur=h?h.cur:cur0;
   const dt=dateOrToday(adv?date:todayISO());   // 日期收在進階；沒展開就用今天
-  const spec=isNew?{kind:'buy',ticker:ticker.trim().toUpperCase(),cur,ptype:'stock',date:todayISO(),shares,price:cost,fee:0,noBank:true,price0:price||cost}
+  const spec=isNew?{kind:'buy',ticker:ticker.trim().toUpperCase(),name:sname||undefined,cur,ptype:'stock',date:todayISO(),shares,price:cost,fee:0,noBank:true,price0:price||cost}
     :type==='adj'?{kind:'adj',hid,date:todayISO(),shares:aSh,price:aAvg,noBank:true}
     :{kind:type,hid,date:dt,shares,price,fee:type==='div'?undefined:fee,tax:type==='sell'?tax:undefined,amt,acct,noBank:!(adv&&link)};   // 預設不動銀行；進階裡勾選連動才扣款／入帳
   const ready=isNew?(ticker.trim()&&shares>0&&cost>0):type==='adj'?(aSh>=0&&(aSh===0||aAvg>0)):(type==='div'?amt>0:(shares>0&&price>0))&&(!(adv&&link)||!!acct);
@@ -1035,7 +1064,7 @@ function StockForm({kind,d,hid,onSubmit,onClose}) {   // 簡易模式：平常�
     {link&&<select value={acct} onChange={e=>setAcct(e.target.value)} className={sel}><option value="">請選擇帳戶</option>{d.accounts.map(a=><option key={a.id} value={a.id}>{a.name}（活存 {money(a.demand)}）</option>)}</select>}</div>);
   return (<Sheet title={isNew?'新增持股':'更新持股'} onClose={onClose}><div className="flex flex-col gap-3">
     {isNew?<>
-      {L('股票代碼 / 名稱',<Txt value={ticker} onChange={setTicker} ph="例如 0050、AAPL" className="h-10 w-full"/>)}
+      {L('股票代碼 / 名稱',<StockPick value={ticker} onChange={v=>{setTicker(v);setSname('');}} onPick={o=>{setTicker(o.code);setSname(o.name);setCur(o.cur);if(!(price>0)&&o.price)setPrice(o.price);}} ph="輸入代號或名稱，例如 0050、台灣50" className="h-10 w-full"/>)}
       {L('幣別',<select value={cur0} onChange={e=>setCur(e.target.value)} className={sel}><option>TWD</option><option>USD</option></select>)}
       {L('持有股數',<NumBox value={shares} onChange={setShares} className={nb}/>)}
       {L('平均買入成本',<NumBox value={cost} onChange={setCost} className={nb}/>)}
@@ -1232,9 +1261,9 @@ function PageDetail({d,setD,c}) {
       {hsorted.map((h,i)=>{const v=holdVals(h);return (
         <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股':'台股'}{(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw); return src&&src.date?<span className="font-normal text-zinc-400">・{pxDate(src.date)}收盤價</span>:null;})()}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className={fxEdit?'text-green-600':'text-zinc-400'}><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg -mx-2 px-2':''}`}>
           <div className="py-2 flex items-center gap-2 cursor-pointer" onClick={()=>tog('h'+h.id)}>
-            <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5 min-w-0"><Fit className="text-sm font-semibold min-w-0">{h.ticker}</Fit>{recOf(h).length>0&&<span className="text-[8px] leading-4 px-1 rounded shrink-0 bg-blue-100 text-blue-700">定</span>}</div><Fit className="text-[11px] text-zinc-500">{Math.round(v.sh*1000)/1000} 股</Fit></div>
+            <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5 min-w-0"><span className="text-sm font-semibold shrink-0">{h.ticker}</span><Fit className="text-[11px] text-zinc-500 min-w-0">· {(Math.round(v.sh*1000)/1000).toLocaleString('en-US')} 股</Fit>{recOf(h).length>0&&<span className="text-[8px] leading-4 px-1 rounded shrink-0 bg-blue-100 text-blue-700">定</span>}</div><div className="text-[11px] text-zinc-500 truncate">{needName(h)?'\u00a0':h.name}</div></div>
             <div className="w-[76px] min-w-0 text-right"><Fit right className="text-sm">{(Math.round(h.price*100)/100).toLocaleString('en-US')}</Fit><Fit right className="text-[11px] text-zinc-400">均價 {(Math.round(v.avg*100)/100).toLocaleString('en-US')}</Fit></div>
-            <div className="w-[130px] min-w-0"><Fit className="text-sm font-semibold">{fmtC(v.mv,h.cur)}</Fit><Fit className={`text-[11px] font-medium ${v.pl>=0?'text-red-600':'text-green-700'}`}>{v.pl>=0?'+':''}{fmtC(v.pl,h.cur)}（{v.plPct.toFixed(1)}%）</Fit></div>
+            <div className="w-[120px] min-w-0 text-right"><Fit right className="text-sm font-semibold">{fmtC(v.mv,h.cur)}</Fit><Fit right className={`text-[11px] font-medium ${v.pl>=0?'text-red-600':'text-green-700'}`}>{v.pl>=0?'+':''}{fmtC(v.pl,h.cur)}（{v.plPct.toFixed(1)}%）</Fit></div>
             <Chev open={open['h'+h.id]}/>
           </div>
           {open['h'+h.id]&&<div className="pb-3">
@@ -1743,7 +1772,7 @@ function Onboard({d,setD}) {
   const c=calcAssets(d), salary=d.salary||0;
   const inc=monthInc(d), bal=inc-(rows?sumBy(rows,r=>r.amt):0);
   const canAdd=sf.ticker.trim()&&sf.shares>0&&sf.cost>0;
-  const addStock=()=>{ const sp={kind:'buy',ticker:sf.ticker.trim().toUpperCase(),cur:sf.cur,ptype:'stock',date:todayISO(),shares:sf.shares,price:sf.cost,fee:0,noBank:true,price0:sf.price||sf.cost}; const r=applyTrade(d,sp); if(r.err){alert(r.err);return;} setD(p=>{const r2=applyTrade(p,sp);return r2.err?p:r2.p;}); setSf(s=>({...s,ticker:'',shares:0,cost:0,price:0})); };
+  const addStock=()=>{ const sp={kind:'buy',ticker:sf.ticker.trim().toUpperCase(),name:sf.name||undefined,cur:sf.cur,ptype:'stock',date:todayISO(),shares:sf.shares,price:sf.cost,fee:0,noBank:true,price0:sf.price||sf.cost}; const r=applyTrade(d,sp); if(r.err){alert(r.err);return;} setD(p=>{const r2=applyTrade(p,sp);return r2.err?p:r2.p;}); setSf(s=>({...s,ticker:'',name:'',shares:0,cost:0,price:0})); };
   const setAccF=(id,patch)=>setD(p=>({...p,accounts:p.accounts.map(x=>x.id===id?{...x,...patch}:x)}));
   const lab='text-xs text-zinc-500 mb-1', tit=(n,t)=><div className="text-lg font-semibold mb-1"><TT n={ONB_STEPS[n][0]} s={22}>{t}</TT></div>;
   const body=()=>{
@@ -1774,7 +1803,7 @@ function Onboard({d,setD}) {
         <button aria-label="移除持股" onClick={()=>setD(p=>({...p,holdings:p.holdings.filter(x=>x.id!==hd.id)}))} className="px-1.5 h-9 text-red-600 shrink-0"><Ic n="trash" s={16}/></button></Card>);})}
       <Card className="p-3 flex flex-col gap-1">
         <div className="flex gap-2 mb-1"><Pill full on={sf.cur==='TWD'} onClick={()=>setSf(s=>({...s,cur:'TWD'}))}>台股</Pill><Pill full on={sf.cur==='USD'} onClick={()=>setSf(s=>({...s,cur:'USD'}))}>美股</Pill></div>
-        <label className="flex items-center justify-between gap-3 py-1.5 text-sm"><span>股票代號</span><Txt value={sf.ticker} onChange={v=>setSf(s=>({...s,ticker:v}))} ph="例如：0050" className="w-32 h-9 text-right"/></label>
+        <div className="flex items-center justify-between gap-3 py-1.5 text-sm"><span>股票</span><div className="w-44"><StockPick cur={sf.cur} value={sf.ticker} onChange={v=>setSf(s=>({...s,ticker:v,name:''}))} onPick={o=>setSf(s=>({...s,ticker:o.code,name:o.name,price:s.price>0?s.price:(o.price||0)}))} ph="代號或名稱" className="w-full"/></div></div>
         <Num label="股數" value={sf.shares} onChange={v=>setSf(s=>({...s,shares:v}))} dec={3}/>
         <Num label={`平均成本（${sf.cur==='USD'?'美元':'台幣'}）`} value={sf.cost} onChange={v=>setSf(s=>({...s,cost:v}))} dec={4}/>
         <Num label="現價（可留空）" value={sf.price} onChange={v=>setSf(s=>({...s,price:v}))} dec={4}/>
@@ -1984,7 +2013,8 @@ function App() {
     if(!px) return; PX=px; setTick(t=>t+1); setD(p=>applyPrices(p,px));
   }).catch(()=>{});
   REFRESH_PX=loadPx;
-  useEffect(()=>{ if(ready) loadPx(); },[ready]);   // 自動報價：雲端資料載入完成後讀一次   // 月結：整理上月收支並清除明細
+  useEffect(()=>{ if(ready) loadPx(); },[ready]);   // 自動報價：雲端資料載入完成後讀一次
+  useEffect(()=>{ if(ready&&(d.holdings||[]).some(needName)) loadNames().then(nm=>setD(p=>fillNames(p,nm))); },[ready,(d.holdings||[]).length]);   // 還沒有名稱的持股自動補上名稱   // 月結：整理上月收支並清除明細
 
   const saveTx=(t0,id)=>{ const t={...t0,date:dateOrToday(t0.date)}; setD(p=>id?{...p,tx:p.tx.map(x=>x.id===id?{...x,...t}:x)}:{...p,tx:[...p.tx,{...t,id:uid()}]}); };
   const delTx=id=>setD(p=>({...p,tx:p.tx.filter(x=>x.id!==id)}));

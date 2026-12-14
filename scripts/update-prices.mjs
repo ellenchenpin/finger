@@ -3,6 +3,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 const OUT = 'prices.json';
+const NAMES_OUT = 'names.json';   // 股票名稱（新增持股時搜尋用、列表顯示名稱）
+const NAMES = { tw: {}, us: {} };
 const US_LIST = 'us-tickers.txt';
 const UA = { 'User-Agent': 'Mozilla/5.0 (finger price bot)' };
 
@@ -21,6 +23,7 @@ async function twPrices() {
     for (const r of rows || []) {
       const code = codeKeys.map(k => r[k]).find(Boolean), p = num(closeKeys.map(k => r[k]).find(v => v != null));
       if (code && p) px[String(code).trim().toUpperCase()] = p;
+      const nm = String(r.Name || r.CompanyName || '').trim(); if (code && nm) NAMES.tw[String(code).trim().toUpperCase()] = nm;
       const d = roc(r.Date); if (d && (!date || d > date)) date = d;
     }
   };
@@ -63,6 +66,8 @@ async function usAll() {
       for (const row of rowsOf(await r.json())) {
         const t = String(row.symbol || '').trim().toUpperCase().replace('/', '-'), p = num(String(row.lastsale ?? row.lastSalePrice ?? '').replace('$', ''));
         if (t && p) { px[t] = p; n++; }
+        const nm = String(row.name || row.companyName || '').trim().replace(/\s+(Class [A-Z] )?(Common Stock|Ordinary Shares|Common Shares|American Depositary Shares|Depositary Shares).*$/i, (m, c) => c ? ' ' + c.trim() : '');
+        if (t && nm) NAMES.us[t] = nm;
       }
       console.log(`Nasdaq ${name}：${n} 檔`);
     } catch (e) { console.warn(`⚠️ Nasdaq ${name}：${e.message}`); }
@@ -104,4 +109,9 @@ console.log(`台股 ${tw ? Object.keys(tw.px).length + ' 檔（' + tw.date + '�
 const body = JSON.stringify(next);
 if (body === JSON.stringify({ tw: prev.tw || null, us: prev.us || null, fx: prev.fx || null })) { console.log('價格沒有變動，不更新檔案'); }
 else { await writeFile(OUT, body); console.log('已更新 ' + OUT); }
+// 名稱：這次抓到的覆蓋上次的；某個市場這次完全沒抓到就沿用上次
+const prevNames = await readFile(NAMES_OUT, 'utf8').then(JSON.parse).catch(() => ({}));
+const names = { tw: Object.keys(NAMES.tw).length ? NAMES.tw : (prevNames.tw || {}), us: Object.keys(NAMES.us).length ? NAMES.us : (prevNames.us || {}) };
+const nBody = JSON.stringify(names);
+if (nBody !== JSON.stringify({ tw: prevNames.tw || {}, us: prevNames.us || {} })) { await writeFile(NAMES_OUT, nBody); console.log(`已更新 ${NAMES_OUT}（台股 ${Object.keys(names.tw).length}、美股 ${Object.keys(names.us).length}）`); }
 if (!tw && !us && !fx) { console.error('所有來源都抓不到'); process.exitCode = 1; }

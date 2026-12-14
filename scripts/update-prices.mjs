@@ -18,22 +18,44 @@ async function getText(url) { const r = await fetch(url, { headers: UA }); if (!
 
 // 台股：上市（證交所）＋ 上櫃（櫃買中心），全部代號的收盤價
 async function twPrices() {
-  const px = {}; let date = null;
+  const px = {}, dates = [];
   const add = (rows, codeKeys, closeKeys) => {
+    let date = null;
     for (const r of rows || []) {
       const code = codeKeys.map(k => r[k]).find(Boolean), p = num(closeKeys.map(k => r[k]).find(v => v != null));
       if (code && p) px[String(code).trim().toUpperCase()] = p;
       const nm = String(r.Name || r.CompanyName || '').trim(); if (code && nm && !/[購售]\d+$/.test(nm)) NAMES.tw[String(code).trim().toUpperCase()] = nm;   // 權證不收
       const d = roc(r.Date); if (d && (!date || d > date)) date = d;
     }
+    if (date) dates.push(date);
   };
   const errs = [];
-  try { add(await getJSON('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'), ['Code'], ['ClosingPrice']); }
-  catch (e) { errs.push('上市：' + e.message); }
+  // 上市：先用證交所「每日收盤行情」（收盤後約一小時就有當天資料），沒有當天資料才改用 OpenAPI（通常隔天才更新）
+  let listed = false;
+  try {
+    const t = today(), j = await getJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${t.replace(/-/g, '')}&type=ALLBUT0999&response=json`);
+    const tables = (j.tables || []).filter(tb => (tb.fields || []).includes('證券代號') && (tb.fields || []).includes('收盤價'));
+    let n = 0;
+    for (const tb of tables) {
+      const ci = tb.fields.indexOf('證券代號'), ni = tb.fields.indexOf('證券名稱'), pi = tb.fields.indexOf('收盤價');
+      for (const row of tb.data || []) {
+        const code = String(row[ci] || '').trim().toUpperCase(), p = num(row[pi]), nm = String(row[ni] || '').trim();
+        if (code && p) { px[code] = p; n++; }
+        if (code && nm && !/[購售]\d+$/.test(nm)) NAMES.tw[code] = nm;
+      }
+    }
+    if (n > 500) { listed = true; dates.push(t); console.log(`上市（每日收盤行情）：${n} 檔`); }
+    else console.warn(`⚠️ 上市每日收盤行情：今天還沒有資料（${j.stat || '無資料'}）`);
+  } catch (e) { console.warn('⚠️ 上市每日收盤行情：' + e.message); }
+  if (!listed) {
+    try { add(await getJSON('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'), ['Code'], ['ClosingPrice']); }
+    catch (e) { errs.push('上市：' + e.message); }
+  }
   try { add(await getJSON('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'), ['SecuritiesCompanyCode', 'Code'], ['Close', 'ClosingPrice']); }
   catch (e) { errs.push('上櫃：' + e.message); }
   errs.forEach(e => console.warn('⚠️ ' + e));
-  return Object.keys(px).length ? { date: date || today(), px } : null;
+  dates.sort();   // 上市、上櫃各自的資料日期取較舊的一天，不會把還沒更新的價格標成今天
+  return Object.keys(px).length ? { date: dates[0] || today(), px } : null;
 }
 
 // 美股：先試 Yahoo，失敗再試 Stooq

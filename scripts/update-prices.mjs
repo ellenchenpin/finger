@@ -23,7 +23,7 @@ async function twPrices() {
     for (const r of rows || []) {
       const code = codeKeys.map(k => r[k]).find(Boolean), p = num(closeKeys.map(k => r[k]).find(v => v != null));
       if (code && p) px[String(code).trim().toUpperCase()] = p;
-      const nm = String(r.Name || r.CompanyName || '').trim(); if (code && nm) NAMES.tw[String(code).trim().toUpperCase()] = nm;
+      const nm = String(r.Name || r.CompanyName || '').trim(); if (code && nm && !/[購售]\d+$/.test(nm)) NAMES.tw[String(code).trim().toUpperCase()] = nm;   // 權證不收
       const d = roc(r.Date); if (d && (!date || d > date)) date = d;
     }
   };

@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 const OUT = 'prices.json';
 const NAMES_OUT = 'names.json';   // 股票名稱（新增持股時搜尋用、列表顯示名稱）
 const NAMES = { tw: {}, us: {} };
+const prev = await readFile(OUT, 'utf8').then(JSON.parse).catch(() => ({}));
 const US_LIST = 'us-tickers.txt';
 const UA = { 'User-Agent': 'Mozilla/5.0 (finger price bot)' };
 
@@ -49,10 +50,14 @@ async function twPrices() {
   } catch (e) { console.warn('⚠️ 上市每日收盤行情：' + e.message); }
   if (!listed) {
     try { add(await getJSON('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'), ['Code'], ['ClosingPrice']); }
-    catch (e) { errs.push('上市：' + e.message); }
+    catch (e) { errs.push('上市：' + e.message); if (prev.tw?.date) dates.push(prev.tw.date); }
   }
-  try { add(await getJSON('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'), ['SecuritiesCompanyCode', 'Code'], ['Close', 'ClosingPrice']); }
-  catch (e) { errs.push('上櫃：' + e.message); }
+  let otc = false;
+  for (let i = 0; i < 2 && !otc; i++) {   // 上櫃偶爾連線失敗：重試一次
+    try { add(await getJSON('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'), ['SecuritiesCompanyCode', 'Code'], ['Close', 'ClosingPrice']); otc = true; }
+    catch (e) { errs.push(`上櫃（第 ${i + 1} 次）：` + e.message); if (!i) await new Promise(r => setTimeout(r, 5000)); }
+  }
+  if (!otc && prev.tw?.date) dates.push(prev.tw.date);   // 上櫃沿用上次的價格，日期也不能標得比上次新
   errs.forEach(e => console.warn('⚠️ ' + e));
   dates.sort();   // 上市、上櫃各自的資料日期取較舊的一天，不會把還沒更新的價格標成今天
   return Object.keys(px).length ? { date: dates[0] || today(), px } : null;
@@ -116,13 +121,12 @@ async function usdTwd() {
   return null;
 }
 
-const prev = await readFile(OUT, 'utf8').then(JSON.parse).catch(() => ({}));
 const list = (await readFile(US_LIST, 'utf8').catch(() => ''))
   .split(/\r?\n/).map(s => s.replace(/#.*/, '').trim().toUpperCase()).filter(Boolean);
 
 const [tw, us, fx] = await Promise.all([twPrices(), usPrices(list), usdTwd()]);
 const next = {
-  tw: tw || prev.tw || null,
+  tw: tw ? { date: tw.date, px: { ...(prev.tw?.px || {}), ...tw.px } } : (prev.tw || null),
   us: us ? { date: us.date, px: { ...(prev.us?.px || {}), ...us.px } } : (prev.us || null),
   fx: fx || prev.fx || null,
 };
@@ -133,7 +137,7 @@ if (body === JSON.stringify({ tw: prev.tw || null, us: prev.us || null, fx: prev
 else { await writeFile(OUT, body); console.log('已更新 ' + OUT); }
 // 名稱：這次抓到的覆蓋上次的；某個市場這次完全沒抓到就沿用上次
 const prevNames = await readFile(NAMES_OUT, 'utf8').then(JSON.parse).catch(() => ({}));
-const names = { tw: Object.keys(NAMES.tw).length ? NAMES.tw : (prevNames.tw || {}), us: Object.keys(NAMES.us).length ? NAMES.us : (prevNames.us || {}) };
+const names = { tw: { ...(prevNames.tw || {}), ...NAMES.tw }, us: { ...(prevNames.us || {}), ...NAMES.us } };   // 這次抓到的覆蓋上次的，沒抓到的保留
 const nBody = JSON.stringify(names);
 if (nBody !== JSON.stringify({ tw: prevNames.tw || {}, us: prevNames.us || {} })) { await writeFile(NAMES_OUT, nBody); console.log(`已更新 ${NAMES_OUT}（台股 ${Object.keys(names.tw).length}、美股 ${Object.keys(names.us).length}）`); }
 if (!tw && !us && !fx) { console.error('所有來源都抓不到'); process.exitCode = 1; }

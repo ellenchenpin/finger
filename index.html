@@ -1225,7 +1225,7 @@ function PageDetail({d,setD,c}) {
     </Acc>
 
     <Acc title={<TT n="chart-candlestick">股票持股</TT>} sub={`${d.holdings.length} 檔 · 總市值 ${fmt(mvAll)}${PX&&PX.tw&&PX.tw.date?` · 報價 ${pxDate(PX.tw.date)}`:''}`} open={sec.stock} onToggle={()=>tsec('stock')} right={<BI onClick={e=>{e.stopPropagation();setStForm({kind:'new'});}} label="新增" n="message-circle-plus" s={16}/>}>
-      {!d.holdings.length&&<div className="text-xs text-zinc-400 py-3 whitespace-normal">尚無持股。按右上角的新增，輸入股數、平均成本與現價就可以建檔。現價每個交易日收盤後自動更新（美股需先把代號加進 us-tickers.txt）。</div>}
+      {!d.holdings.length&&<div className="text-xs text-zinc-400 py-3 whitespace-normal">尚無持股。按右上角的新增，輸入股數、平均成本與現價就可以建檔。現價每個交易日收盤後自動更新。</div>}
       {hsorted.map((h,i)=>{const v=holdVals(h);return (
         <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股':'台股'}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className={fxEdit?'text-green-600':'text-zinc-400'}><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg px-2 my-1':''}`}>
           <div className="py-2 flex items-center gap-2 cursor-pointer" onClick={()=>tog('h'+h.id)}>

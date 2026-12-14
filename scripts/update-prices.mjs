@@ -47,10 +47,33 @@ async function usOne(t) {
   } catch (e) { console.warn(`⚠️ Stooq ${t}：${e.message}`); }
   return null;
 }
+// 美股全部：Nasdaq 篩選器一次回傳所有上市股票與 ETF 的最新價（盤後執行時就是收盤價）
+const NASDAQ_H = { ...UA, 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', Accept: 'application/json, text/plain, */*', Origin: 'https://www.nasdaq.com', Referer: 'https://www.nasdaq.com/' };
+function rowsOf(o) {   // 回傳格式偶爾調整，所以直接找「有 symbol 欄位的陣列」
+  if (Array.isArray(o)) return o.length && o[0] && typeof o[0] === 'object' && 'symbol' in o[0] ? o : o.flatMap(rowsOf);
+  if (o && typeof o === 'object') return Object.values(o).flatMap(rowsOf);
+  return [];
+}
+async function usAll() {
+  const px = {};
+  for (const [name, url] of [['股票', 'https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true'], ['ETF', 'https://api.nasdaq.com/api/screener/etf?tableonly=true&download=true']]) {
+    try {
+      const r = await fetch(url, { headers: NASDAQ_H }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      let n = 0;
+      for (const row of rowsOf(await r.json())) {
+        const t = String(row.symbol || '').trim().toUpperCase().replace('/', '-'), p = num(String(row.lastsale ?? row.lastSalePrice ?? '').replace('$', ''));
+        if (t && p) { px[t] = p; n++; }
+      }
+      console.log(`Nasdaq ${name}：${n} 檔`);
+    } catch (e) { console.warn(`⚠️ Nasdaq ${name}：${e.message}`); }
+  }
+  return px;
+}
 async function usPrices(list) {
-  const px = {}; let date = null;
+  const px = await usAll(); let date = null;
   for (const t of list) { const r = await usOne(t); if (r) { px[t] = r.p; if (r.d && (!date || r.d > date)) date = r.d; } }
-  return Object.keys(px).length ? { date: date || today(), px } : null;
+  const usDay = () => { const t = new Date(Date.now() + 8 * 3600e3 - 86400e3); return t.toISOString().slice(0, 10); };
+  return Object.keys(px).length ? { date: date || usDay(), px } : null;
 }
 
 // 美元匯率：臺灣銀行即期買入／賣出的中間價；失敗再試 Yahoo
@@ -76,7 +99,7 @@ const next = {
   us: us ? { date: us.date, px: { ...(prev.us?.px || {}), ...us.px } } : (prev.us || null),
   fx: fx || prev.fx || null,
 };
-console.log(`台股 ${tw ? Object.keys(tw.px).length + ' 檔（' + tw.date + '）' : '沿用上次'}；美股 ${us ? Object.keys(us.px).join(', ') + '（' + us.date + '）' : '沿用上次'}；匯率 ${fx ? fx.rate + '（' + fx.src + '）' : '沿用上次'}`);
+console.log(`台股 ${tw ? Object.keys(tw.px).length + ' 檔（' + tw.date + '）' : '沿用上次'}；美股 ${us ? Object.keys(us.px).length + ' 檔，' + list.map(t => t + ' ' + us.px[t]).join(', ') + '（' + us.date + '）' : '沿用上次'}；匯率 ${fx ? fx.rate + '（' + fx.src + '）' : '沿用上次'}`);
 
 const body = JSON.stringify(next);
 if (body === JSON.stringify({ tw: prev.tw || null, us: prev.us || null, fx: prev.fx || null })) { console.log('價格沒有變動，不更新檔案'); }

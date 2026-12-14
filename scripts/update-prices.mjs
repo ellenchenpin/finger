@@ -1,0 +1,84 @@
+// 每天由 GitHub Actions 執行：抓台股、美股收盤價與美元匯率，寫進 prices.json
+// 任何一個來源抓不到時，保留上一次的資料，不會把價格清空
+import { readFile, writeFile } from 'node:fs/promises';
+
+const OUT = 'prices.json';
+const US_LIST = 'us-tickers.txt';
+const UA = { 'User-Agent': 'Mozilla/5.0 (finger price bot)' };
+
+const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
+// 民國日期 1151212 → 2026-12-12
+const roc = s => { s = String(s || ''); if (!/^\d{7}$/.test(s)) return null; return `${+s.slice(0, 3) + 1911}-${s.slice(3, 5)}-${s.slice(5, 7)}`; };
+const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);   // 台北日期
+
+async function getJSON(url) { const r = await fetch(url, { headers: UA }); if (!r.ok) throw new Error(`${url} → HTTP ${r.status}`); return r.json(); }
+async function getText(url) { const r = await fetch(url, { headers: UA }); if (!r.ok) throw new Error(`${url} → HTTP ${r.status}`); return r.text(); }
+
+// 台股：上市（證交所）＋ 上櫃（櫃買中心），全部代號的收盤價
+async function twPrices() {
+  const px = {}; let date = null;
+  const add = (rows, codeKeys, closeKeys) => {
+    for (const r of rows || []) {
+      const code = codeKeys.map(k => r[k]).find(Boolean), p = num(closeKeys.map(k => r[k]).find(v => v != null));
+      if (code && p) px[String(code).trim().toUpperCase()] = p;
+      const d = roc(r.Date); if (d && (!date || d > date)) date = d;
+    }
+  };
+  const errs = [];
+  try { add(await getJSON('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'), ['Code'], ['ClosingPrice']); }
+  catch (e) { errs.push('上市：' + e.message); }
+  try { add(await getJSON('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'), ['SecuritiesCompanyCode', 'Code'], ['Close', 'ClosingPrice']); }
+  catch (e) { errs.push('上櫃：' + e.message); }
+  errs.forEach(e => console.warn('⚠️ ' + e));
+  return Object.keys(px).length ? { date: date || today(), px } : null;
+}
+
+// 美股：先試 Yahoo，失敗再試 Stooq
+async function usOne(t) {
+  try {
+    const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=5d&interval=1d`);
+    const m = j?.chart?.result?.[0]?.meta, p = num(m?.regularMarketPrice);
+    if (p) return { p, d: new Date((m.regularMarketTime || 0) * 1000).toISOString().slice(0, 10) };
+  } catch (e) { console.warn(`⚠️ Yahoo ${t}：${e.message}`); }
+  try {
+    const csv = await getText(`https://stooq.com/q/l/?s=${t.toLowerCase()}.us&f=sd2c&h&e=csv`);
+    const [, row] = csv.trim().split(/\r?\n/), [, d, c] = (row || '').split(','), p = num(c);
+    if (p) return { p, d };
+  } catch (e) { console.warn(`⚠️ Stooq ${t}：${e.message}`); }
+  return null;
+}
+async function usPrices(list) {
+  const px = {}; let date = null;
+  for (const t of list) { const r = await usOne(t); if (r) { px[t] = r.p; if (r.d && (!date || r.d > date)) date = r.d; } }
+  return Object.keys(px).length ? { date: date || today(), px } : null;
+}
+
+// 美元匯率：臺灣銀行即期買入／賣出的中間價；失敗再試 Yahoo
+async function usdTwd() {
+  try {
+    const csv = await getText('https://rate.bot.com.tw/xrt/flcsv/0/day');
+    const row = csv.split(/\r?\n/).map(l => l.split(',')).find(c => c[0] && c[0].trim() === 'USD');
+    const buy = num(row?.[3]), sell = num(row?.[13]);
+    if (buy && sell && buy > 20 && sell < 50) return { date: today(), rate: Math.round((buy + sell) / 2 * 1000) / 1000, src: '臺灣銀行即期中價' };
+  } catch (e) { console.warn('⚠️ 臺灣銀行匯率：' + e.message); }
+  const r = await usOne('TWD=X');
+  if (r && r.p > 20 && r.p < 50) return { date: r.d, rate: Math.round(r.p * 1000) / 1000, src: 'Yahoo' };
+  return null;
+}
+
+const prev = await readFile(OUT, 'utf8').then(JSON.parse).catch(() => ({}));
+const list = (await readFile(US_LIST, 'utf8').catch(() => ''))
+  .split(/\r?\n/).map(s => s.replace(/#.*/, '').trim().toUpperCase()).filter(Boolean);
+
+const [tw, us, fx] = await Promise.all([twPrices(), usPrices(list), usdTwd()]);
+const next = {
+  tw: tw || prev.tw || null,
+  us: us ? { date: us.date, px: { ...(prev.us?.px || {}), ...us.px } } : (prev.us || null),
+  fx: fx || prev.fx || null,
+};
+console.log(`台股 ${tw ? Object.keys(tw.px).length + ' 檔（' + tw.date + '）' : '沿用上次'}；美股 ${us ? Object.keys(us.px).join(', ') + '（' + us.date + '）' : '沿用上次'}；匯率 ${fx ? fx.rate + '（' + fx.src + '）' : '沿用上次'}`);
+
+const body = JSON.stringify(next);
+if (body === JSON.stringify({ tw: prev.tw || null, us: prev.us || null, fx: prev.fx || null })) { console.log('價格沒有變動，不更新檔案'); }
+else { await writeFile(OUT, body); console.log('已更新 ' + OUT); }
+if (!tw && !us && !fx) { console.error('所有來源都抓不到'); process.exitCode = 1; }

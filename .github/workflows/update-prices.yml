@@ -1,0 +1,43 @@
+name: 更新股價
+
+on:
+  schedule:
+    - cron: '17 8 * * 1-5'    # 台北 16:17（台股收盤後）
+    - cron: '17 22 * * 1-5'   # 台北隔天 06:17（美股收盤後）
+  workflow_dispatch:          # 可以在 Actions 頁面手動執行
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/update-prices.mjs
+      - name: 有變動才 commit
+        run: |
+          if git diff --quiet -- prices.json && git ls-files --error-unmatch prices.json >/dev/null 2>&1; then
+            echo "沒有變動"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898733+github-actions[bot]@users.noreply.github.com"
+          git add prices.json
+          git commit -m "更新股價 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git push
+          echo "CHANGED=1" >> "$GITHUB_ENV"
+      - name: 請 GitHub Pages 重新部署
+        if: env.CHANGED == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"

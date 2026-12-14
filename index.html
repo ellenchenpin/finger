@@ -98,6 +98,22 @@ function acctInfo(a){   // 年利率、單利、按日計息（實際天數 ÷ 3
   const exp=AT.some(([k])=>{const e=a.m&&a.m[k]&&a.m[k].exp; return e&&(a[k]||0)>0&&expDays(e)<-7;});   // 到期日已過超過 7 天（不影響利息計算，只做提醒）
   return {interest,mInterest,dead,def,ef,tag:(a.demand||0)>0?(mr>=DEAD_RATE?'生息':'普通'):null,expired:exp};
 }
+// 自動報價：GitHub Actions 每個交易日更新 prices.json（台股收盤價、美股收盤價、美元匯率）
+// App 開啟時讀一次，只更新持股的「現價」與匯率；找不到的代號維持手動輸入的現價
+let PX=null;   // 這次開啟讀到的 prices.json（只用來顯示報價日期，不存進雲端）
+const pxDate=s=>s?s.slice(5).replace('-','/'):'';
+function applyPrices(p,px){
+  if(!px) return p;
+  let changed=false;
+  const holdings=(p.holdings||[]).map(h=>{
+    const src=h.cur==='USD'?px.us:px.tw, v=src&&src.px&&src.px[String(h.ticker||'').trim().toUpperCase()];
+    if(!(v>0)||v===h.price) return h;
+    changed=true; return {...h,price:v};
+  });
+  const fx=px.fx&&px.fx.rate>0&&px.fx.rate!==p.fx?px.fx.rate:null;
+  if(!changed&&!fx) return p;   // 沒有變動就回傳原物件，不會觸發儲存
+  return {...p,holdings,...(fx?{fx}:{})};
+}
 function holdVals(h){   // 依交易紀錄（日期、輸入先後）逐筆重算；成本含買進手續費；賣出 = 扣手續費與交易稅後的淨額
   const ts=h.trades.map((t,i)=>[t,i]).sort((a,b)=>a[0].date.localeCompare(b[0].date)||a[1]-b[1]).map(x=>x[0]);
   let sh=0,cost=0,div=0,realized=0,oversold=false;
@@ -1208,8 +1224,8 @@ function PageDetail({d,setD,c}) {
         </div>);})}
     </Acc>
 
-    <Acc title={<TT n="chart-candlestick">股票持股</TT>} sub={`${d.holdings.length} 檔 · 總市值 ${fmt(mvAll)}`} open={sec.stock} onToggle={()=>tsec('stock')} right={<BI onClick={e=>{e.stopPropagation();setStForm({kind:'new'});}} label="新增" n="message-circle-plus" s={16}/>}>
-      {!d.holdings.length&&<div className="text-xs text-zinc-400 py-3 whitespace-normal">尚無持股。按右上角的新增，輸入股數、平均成本與現價就可以建檔。現價為手動輸入（無即時報價）。</div>}
+    <Acc title={<TT n="chart-candlestick">股票持股</TT>} sub={`${d.holdings.length} 檔 · 總市值 ${fmt(mvAll)}${PX&&PX.tw&&PX.tw.date?` · 報價 ${pxDate(PX.tw.date)}`:''}`} open={sec.stock} onToggle={()=>tsec('stock')} right={<BI onClick={e=>{e.stopPropagation();setStForm({kind:'new'});}} label="新增" n="message-circle-plus" s={16}/>}>
+      {!d.holdings.length&&<div className="text-xs text-zinc-400 py-3 whitespace-normal">尚無持股。按右上角的新增，輸入股數、平均成本與現價就可以建檔。現價每個交易日收盤後自動更新（美股需先把代號加進 us-tickers.txt）。</div>}
       {hsorted.map((h,i)=>{const v=holdVals(h);return (
         <div key={h.id}>{(i===0||hsorted[i-1].cur!==h.cur)&&<div className="flex items-center gap-2 pt-2 text-xs font-semibold text-zinc-500"><span>{h.cur==='USD'?'美股':'台股'}</span>{h.cur==='USD'&&<span className="flex items-center gap-1 font-normal text-zinc-400">{fxEdit?<><span>匯率 $</span><NumBox autoFocus dec={3} value={d.fx||32} onChange={v=>setD(p=>({...p,fx:v}))} className="w-16 h-7 px-1 text-xs"/></>:<span>匯率 ${d.fx||32}</span>}<button type="button" aria-label="編輯匯率" onClick={()=>setFxEdit(v=>!v)} className={fxEdit?'text-green-600':'text-zinc-400'}><Ic n={fxEdit?'circle-check':'square-pen'} s={14}/></button></span>}</div>}<div className={`${(i===hsorted.length-1||hsorted[i+1].cur!==h.cur)?'':'border-b-[0.5px] border-neutral-300'} ${open['h'+h.id]?'bg-neutral-100/60 rounded-lg px-2 my-1':''}`}>
           <div className="py-2 flex items-center gap-2 cursor-pointer" onClick={()=>tog('h'+h.id)}>
@@ -1219,6 +1235,7 @@ function PageDetail({d,setD,c}) {
           </div>
           {open['h'+h.id]&&<div className="pb-3">
             <Num label={`現價（${h.cur}）`} value={h.price} onChange={v2=>setHold(h.id,{price:v2})}/>
+            {(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw), ok=src&&src.px&&src.px[String(h.ticker||'').trim().toUpperCase()]>0; return PX&&<div className="text-[11px] text-zinc-400 mt-1">{ok?`自動報價：${pxDate(src.date)} 收盤價`:'找不到自動報價，請手動輸入現價'}</div>;})()}
             <div className="flex justify-between text-xs mt-2"><span className="font-semibold text-zinc-500">已實現損益<span className="font-normal text-zinc-400">（估算）</span></span><span className={v.realized>=0?'text-red-600':'text-green-700'}>{v.realized>=0?'+':''}{fmtC(v.realized,h.cur)}</span></div>
             <div className="flex justify-between text-xs mt-1"><span className="font-semibold text-zinc-500">股息累計</span><span>{fmtC(v.div,h.cur)}</span></div>
             <div className="flex items-center justify-between mt-2"><span className="text-xs font-semibold text-zinc-500"><TT n="calendar-sync">定期定額</TT></span><BI gray n="message-circle-plus" label="新增定期定額" onClick={()=>setRecForm(h.id)}/></div>
@@ -1958,7 +1975,14 @@ function App() {
     return {total:g(calc.total,r&&r.total),cash:g(calc.cash,r&&r.cash),fixed:g(calc.fixed,r&&r.fixed),invest:g(calc.invest,r&&r.invest)};
   },[d,calc]);
   const [snapLater,setSnapLater]=useState(false), [snapSheet,setSnapSheet]=useState(null);   // 稍後提醒只存在這次開啟 App 的畫面狀態，下次開啟會再提醒
-  useEffect(()=>{ if(ready) setD(p=>archiveOldMonths(p)); },[ready,d.tx]);   // 月結：整理上月收支並清除明細
+  useEffect(()=>{ if(ready) setD(p=>archiveOldMonths(p)); },[ready,d.tx]);
+  useEffect(()=>{   // 自動報價：雲端資料載入完成後讀一次 prices.json；讀不到就維持原本的現價
+    if(!ready) return; let stop=false;
+    fetch('prices.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(px=>{
+      if(stop||!px) return; PX=px; setTick(t=>t+1); setD(p=>applyPrices(p,px));
+    }).catch(()=>{});
+    return ()=>{stop=true;};
+  },[ready]);   // 月結：整理上月收支並清除明細
 
   const saveTx=(t0,id)=>{ const t={...t0,date:dateOrToday(t0.date)}; setD(p=>id?{...p,tx:p.tx.map(x=>x.id===id?{...x,...t}:x)}:{...p,tx:[...p.tx,{...t,id:uid()}]}); };
   const delTx=id=>setD(p=>({...p,tx:p.tx.filter(x=>x.id!==id)}));

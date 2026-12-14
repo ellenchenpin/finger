@@ -1159,6 +1159,43 @@ function FireSim({d,c}) {
     {Sl('選擇消費（每月）','leisure',Math.max(100000,Math.round(base.leisure*3)),1000,fmt(sim.leisure))}
   </Card>);
 }
+// 資產分類甜甜圈：引線標出各類比例與金額；圓環旋轉讓防禦型對準正下方，成長型在左、死水在右，對應下方三張卡片
+const DONUT_GROUPS=[['成長型',['美股','台股'],'#ede9fe','#6d28d9'],['防禦型',['定存','高利活存'],'#dcfce7','#15803d'],['死水',['現金'],'#f4f4f5','#71717a']];
+function AssetDonut({items,total,onPick}){
+  const by=k=>items.find(x=>x.k===k)||{k,v:0,c:'#ddd'};
+  const order=['現金','高利活存','定存','美股','台股'].map(by).filter(x=>x.v>0);
+  const T=order.reduce((s,x)=>s+x.v,0), n0=v=>HIDE?'••••':Math.round(v).toLocaleString('en-US'), pc=v=>T>0?Math.round(v/T*100)+'%':'0%';
+  const gv=g=>g[1].reduce((s,k)=>s+by(k).v,0);
+  const cx=170,cy=100,r=50,sw=20,TAU=2*Math.PI, P=t=>[cx+r*Math.cos(t),cy+r*Math.sin(t)];
+  let a=Math.PI/2-(T>0?(by('現金').v+(by('定存').v+by('高利活存').v)/2)/T*TAU:0);
+  const segs=[], lab=[];
+  order.forEach(x=>{ const w=x.v/T*TAU, gap=order.length>1?0.012:0, a0=a+gap, a1=a+w-gap, mid=a+w/2; a+=w;
+    if(order.length===1) segs.push({x,full:true}); else { const [x0,y0]=P(a0),[x1,y1]=P(a1); segs.push({x,d:`M${x0} ${y0} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1} ${y1}`}); }
+    const R0=r+sw/2+1; lab.push({x,px:cx+R0*Math.cos(mid),py:cy+R0*Math.sin(mid),right:Math.cos(mid)>=0,y:cy+(r+18)*Math.sin(mid)}); });
+  [true,false].forEach(side=>{ const L=lab.filter(l=>l.right===side).sort((p,q)=>p.y-q.y);   // 同一側的標籤至少相隔 32，避免重疊
+    for(let i=1;i<L.length;i++) if(L[i].y-L[i-1].y<32) L[i].y=L[i-1].y+32;
+    const over=L.length?L[L.length-1].y-194:0; if(over>0) L.forEach(l=>l.y-=over);
+    if(L.length&&L[0].y<16){ const dd=16-L[0].y; L.forEach(l=>l.y+=dd); } });
+  return (<div className="mx-4">
+    <svg viewBox="0 0 340 210" width="100%" className="block" fontFamily="Inter" role="img" aria-label="資產分類">
+      {!T&&<circle cx={cx} cy={cy} r={r} fill="none" stroke="#f4f4f5" strokeWidth={sw}/>}
+      {segs.map(sg=>sg.full?<circle key={sg.x.k} cx={cx} cy={cy} r={r} fill="none" stroke={sg.x.c} strokeWidth={sw} style={{cursor:'pointer'}} onClick={()=>onPick(sg.x.k)}/>
+        :<path key={sg.x.k} d={sg.d} fill="none" stroke={sg.x.c} strokeWidth={sw} style={{cursor:'pointer'}} onClick={()=>onPick(sg.x.k)}/>)}
+      <text x={cx} y={cy-4} textAnchor="middle" fontSize="10" fill="#71717a">總資產</text>
+      <text x={cx} y={cy+12} textAnchor="middle" fontSize="12" fontWeight="600" fill="#18181b">{n0(total)}</text>
+      {lab.map(l=>{ const sg=l.right?1:-1, ex=cx+sg*(r+22), ex2=ex+sg*8, tx=ex2+sg*4, anc=l.right?'start':'end';
+        return <g key={l.x.k} style={{cursor:'pointer'}} onClick={()=>onPick(l.x.k)}>
+          <polyline points={`${l.px},${l.py} ${ex},${l.y} ${ex2},${l.y}`} fill="none" stroke={l.x.c} strokeWidth="1"/>
+          <text x={tx} y={l.y-3} textAnchor={anc} fontSize="11" fontWeight="600" fill={l.x.c}>{l.x.k} {pc(l.x.v)}</text>
+          <text x={tx} y={l.y+11} textAnchor={anc} fontSize="10" fill="#71717a">{n0(l.x.v)}</text></g>; })}
+    </svg>
+    <div className="flex gap-1.5 mt-1">{DONUT_GROUPS.map(g=>{ const v=gv(g); return (
+      <div key={g[0]} className="flex-1 min-w-0 flex items-center gap-1.5 rounded-lg px-2 py-2" style={{background:g[2],color:g[3]}}>
+        <div className="text-[11px] leading-none tracking-[1px] whitespace-nowrap shrink-0" style={{writingMode:'vertical-rl'}}>{g[0]}</div>
+        <div className="flex-1 min-w-0 text-right"><Fit right className="text-[15px] leading-5 font-semibold">{pc(v)}</Fit><Fit right className="text-[11px] leading-4 opacity-80">{n0(v)}</Fit></div>
+      </div>); })}</div>
+  </div>);
+}
 function PageDetail({d,setD,c}) {
   const [open,setOpen]=useState({}), [sec,setSec]=useState({ai:true}), [stForm,setStForm]=useState(null), [incSheet,setIncSheet]=useState(false), [pie,setPie]=useState(null), [bEd,setBEd]=useState(null), [salEdit,setSalEdit]=useState(false);
   const tog=k=>setOpen(o=>({...o,[k]:!o[k]})), tsec=k=>setSec(o=>({...o,[k]:!o[k]}));
@@ -1206,30 +1243,11 @@ function PageDetail({d,setD,c}) {
     updInc=(id,patch)=>setD(p=>({...p,incomes:(p.incomes||[]).map(x=>x.id===id?{...x,...patch}:x)}));
   const base=salary>0?salary:allocated, pctOf=v=>base>0?Math.round(v/base*100)+'%':'—';
   const items=[{k:'美股',v:c.us,c:'#6d28d9'},{k:'台股',v:c.tw,c:'#a78bfa'},{k:'定存',v:c.td,c:'#15803d'},{k:'高利活存',v:c.hy,c:'#22c55e'},{k:'現金',v:c.demand,c:'#9ca3af'}];
-  const R=120,cx=120,cy=120,tw=items.reduce((s,h)=>s+h.v,0); let a=Math.PI;
-  const slices=tw>0?items.filter(h=>h.v>0).map(h=>{const a0=a,a1=a+h.v/tw*2*Math.PI;a=a1;const mid=(a0+a1)/2;
-    const pt=t=>[cx+R*Math.cos(t),cy+R*Math.sin(t)];const [x0,y0]=pt(a0),[x1,y1]=pt(a1);
-    return {...h,full:h.v===tw,pct:Math.round(h.v/tw*100),path:`M${cx} ${cy} L${x0} ${y0} A${R} ${R} 0 ${a1-a0>Math.PI?1:0} 1 ${x1} ${y1} Z`,lx:cx+R*.62*Math.cos(mid),ly:cy+R*.62*Math.sin(mid)};}):[];
   const hsorted=[...d.holdings].sort((a,b)=>(a.cur===b.cur?0:a.cur==='TWD'?-1:1));   // 台股在前、美股在後
   const mvAll=sumBy(d.holdings,h=>holdVals(h).mv*(h.cur==='USD'?(d.fx||32):1));
-  const segs=[['成長型資產',c.growth,'#6d28d9'],['防禦型資產',c.def,'#22c55e'],['死水資產',c.dead,'#a1a1aa']];
   const f=fireCalc(d,c);
   return (<div className="pt-[17px]">
-    <div className="flex items-center justify-center px-4">
-      <svg viewBox="0 0 240 240" width="220" height="220" className="shrink-0" fontFamily="Inter">
-        {!slices.length&&<circle cx="120" cy="120" r="120" fill="#f4f4f5"/>}
-        {slices.map(s=><g key={s.k} style={{cursor:'pointer'}} onClick={()=>setPie(s.k)}>
-          {s.full?<circle cx="120" cy="120" r="120" fill={s.c}/>:<path d={s.path} fill={s.c} stroke="#fff" strokeWidth="1"/>}
-          <text x={s.full?120:s.lx} y={s.full?120:s.ly} fontSize="11" fontWeight="600" fill="#fff" textAnchor="middle"><tspan x={s.full?120:s.lx} dy="-2">{s.k}</tspan><tspan x={s.full?120:s.lx} dy="12">{s.pct}%</tspan></text></g>)}
-      </svg>
-    </div>
-
-    <Card className="mx-4 mt-8 p-4">
-      <div className="text-sm font-semibold"><TT n="chart-pie">資產分類</TT></div>
-      <div className="flex h-4 rounded-full overflow-hidden bg-neutral-100 mt-3">{segs.map(([l,v,col])=><div key={l} style={{width:(c.total>0?v/c.total*100:0)+'%',background:col}}/>)}</div>
-      <div className="mt-3 flex flex-col gap-1.5">{segs.map(([l,v,col])=>(<div key={l} className="grid grid-cols-[10px_1fr_1fr_36px] gap-2 items-center text-xs">
-        <i className="w-2.5 h-2.5 rounded-full" style={{background:col}}/><span className="font-medium">{l}</span><Fit className="min-w-0">{fmt(v)}</Fit><span className="text-zinc-500 text-right">{c.total>0?Math.round(v/c.total*100):0}%</span></div>))}</div>
-    </Card>
+    <AssetDonut items={items} total={c.total} onPick={setPie}/>
 
     <Acc title={<TT n="landmark">銀行帳戶</TT>} sub={`本月利息 ${fmt(c.mInterest)} · 預估年息 ${fmt(c.interest)}`} open={sec.bank} onToggle={()=>tsec('bank')} right={<BI n="message-circle-plus" label="新增" onClick={addAcc}/>}>
       {d.accounts.map((ac,ai)=>{const inf=acctInfo(ac);return (

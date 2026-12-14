@@ -1272,7 +1272,7 @@ function PageDetail({d,setD,c}) {
               <div key={k} className="bg-white rounded-lg px-2 py-1.5 min-w-0"><div className="text-[11px] text-zinc-500">{k}</div><Fit className={`text-sm ${c==null||c===0?'':c>0?'text-red-600':'text-green-700'}`}>{val}</Fit></div>))}</div>
             <div className="grid grid-cols-3 gap-x-1.5 gap-y-1.5 items-center mt-1.5 text-sm">{/* 輸入框與上方摘要卡片的第三欄同寬、對齊 */}
               <span className="col-span-2">現價（{h.cur}）</span><NumBox value={h.price} onChange={v2=>setHold(h.id,{price:v2})} className="w-full h-9 px-2 text-sm"/>
-              {h.cur==='USD'&&<><span className="col-span-2">簡稱</span><input value={h.short||''} placeholder="例如：全球股票" onChange={e=>setHold(h.id,{short:e.target.value})} className="w-full h-9 rounded-lg border border-neutral-200 px-2 text-sm text-right bg-white min-w-0 placeholder:text-[11px]"/></>}
+              {h.cur==='USD'&&<><span className="col-span-2">簡稱</span><input value={h.short||''} placeholder="例如：全球股票" onChange={e=>setHold(h.id,{short:e.target.value})} className={`w-full h-9 rounded-lg border border-neutral-200 px-2 text-sm ${h.short?'text-right':'text-center'} bg-white min-w-0 placeholder:text-[11px]`}/></>}
             </div>
             {(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw), ok=src&&src.px&&src.px[String(h.ticker||'').trim().toUpperCase()]>0; return PX&&!ok&&<div className="text-[11px] text-zinc-400 mt-1">找不到自動報價，請手動輸入現價</div>;})()}
             <div className="flex items-center justify-between mt-2"><span className="text-xs font-semibold text-zinc-500"><TT n="calendar-sync">定期定額</TT></span><BI gray n="message-circle-plus" label="新增定期定額" onClick={()=>setRecForm(h.id)}/></div>

@@ -1461,8 +1461,7 @@ function PageGoals({d,setD,fund}) {
   return (<div className="px-4 pt-[17px]">
     <div className="grid grid-cols-2 gap-2.5 items-stretch">
         <div className="min-w-0 rounded-[18px] bg-[#F5E9DC] p-3 flex flex-col" aria-label="目前財務狀況">
-          <div className="text-sm font-semibold">目前財務狀況</div>
-          <div className="text-xs text-[#997657] mt-2.5">目標金額</div>
+          <div className="text-xs text-[#997657]">目標金額</div>
           <Fit className="text-base font-medium tabular-nums text-right">{fmt(fund.target)}</Fit>
           <div className="text-xs text-[#997657] mt-1.5">－ 已累積</div>
           <Fit className="text-base font-medium tabular-nums text-right">{fmt(fund.saved)}</Fit>
@@ -1473,8 +1472,7 @@ function PageGoals({d,setD,fund}) {
           <div className="h-1.5 rounded-full bg-[#997657]/20 overflow-hidden mt-1"><div className="h-full rounded-full bg-[#D68B4D]" style={{width:`${Math.max(0,Math.min(100,fund.rate))}%`}}/></div>
         </div>
         <div className="min-w-0 rounded-[18px] border border-neutral-200 p-3 flex flex-col" aria-label="未來預測">
-          <div className="text-sm font-semibold">未來預測</div>
-          <div className="text-xs text-zinc-500 mt-2.5">預計達成日期</div>
+          <div className="text-xs text-zinc-500">預計達成日期</div>
           <Fit className="text-2xl font-semibold tabular-nums text-[#D68B4D] leading-9">{eta}</Fit>
           <div className="border-t-[0.5px] border-neutral-200 my-2.5"/>
           <div className="text-xs text-zinc-500">預計達成時間</div>
@@ -1492,8 +1490,8 @@ function PageGoals({d,setD,fund}) {
         <div key={g.id} className="border-b-[0.5px] border-neutral-300 cursor-pointer" onClick={()=>openForm('goal',g)}>
           <div className={`${GR} h-12`}>
             <i className="w-2.5 h-2.5 rounded-full" style={{background:g.done||(GI[g.id]&&GI[g.id].st==='ready')?'#22c55e':PRI[g.pri].c}}/>
-            <div className="min-w-0"><Fit className={`text-sm leading-5 font-medium min-w-0 ${g.done?'text-zinc-400 line-through':''}`}>{g.name}</Fit><Fit className="text-[11px] text-zinc-500 min-w-0 leading-4">{subOf(g)}</Fit></div>
-            <Fit right className="text-sm font-medium text-zinc-500 min-w-0 mr-3 text-right">{fmt(g.budget)}</Fit>
+            <div className="min-w-0"><Fit className={`text-[13px] leading-5 font-medium min-w-0 ${g.done?'text-zinc-400 line-through':''}`}>{g.name}</Fit><Fit className="text-[11px] text-zinc-500 min-w-0 leading-4">{subOf(g)}</Fit></div>
+            <Fit right className="text-[13px] font-medium text-zinc-500 min-w-0 mr-3 text-right">{fmt(g.budget)}</Fit>
             {payable?<button type="button" aria-label={`支付「${g.name}」`} onClick={e=>{e.stopPropagation();payGoal(g);}} className="min-w-0 h-full"><Fit center className={`text-xs font-medium min-w-0 text-center underline decoration-dotted underline-offset-2 ${stC}`}>{stT}</Fit></button>
               :<Fit center className={`text-xs font-medium min-w-0 text-center ${stC}`}>{stT}</Fit>}
           </div>
@@ -1504,8 +1502,8 @@ function PageGoals({d,setD,fund}) {
       <div className={`${WR} h-7 border-b-[0.5px] border-neutral-300 text-xs font-semibold text-zinc-500`}><span className="col-span-2">願望</span><span className="text-right mr-3">預算</span><span className="text-center">達成</span></div>
       {wishes.map(w=>(
         <div key={w.id} className={`${WR} h-12 cursor-pointer`} onClick={()=>openForm('wish',w)}>
-            <Fit className={`col-span-2 text-sm font-medium min-w-0 ${w.done?'text-zinc-400 line-through':''}`}>{w.name}</Fit>
-            <Fit right className="text-sm font-medium text-zinc-500 min-w-0 mr-3 text-right">{fmt(w.budget)}</Fit>
+            <Fit className={`col-span-2 text-[13px] font-medium min-w-0 ${w.done?'text-zinc-400 line-through':''}`}>{w.name}</Fit>
+            <Fit right className="text-[13px] font-medium text-zinc-500 min-w-0 mr-3 text-right">{fmt(w.budget)}</Fit>
             <button onClick={e=>{e.stopPropagation();toggleWish(w.id);}} aria-label="達成" className={`w-5 h-5 rounded-lg mx-auto flex items-center justify-center text-white text-[11px] ${w.done?'bg-green-500':'bg-zinc-300'}`}>{w.done?'✓':''}</button>
           </div>))}
     </div>
@@ -1674,7 +1672,7 @@ function PageLedger({d,setD,onEdit,onInfo}) {
         <SwipeRow key={t.id} open={openId&&openId.id===t.id?openId.side:null} onOpen={side=>setOpenId({id:t.id,side})} onClose={()=>setOpenId(null)} onEdit={()=>{setOpenId(null);onEdit(t);}}>
           <div className={`${RC} h-9`}>
             <i className={`absolute left-[2px] top-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full ${t.type==='income'?'bg-green-500':t.type==='invest'?'bg-purple-500':'bg-red-500'}`}/>
-            <Fit className="min-w-0 text-left text-xs font-medium text-zinc-500">{fmtMD(t.date)}</Fit><Fit className="min-w-0 text-left text-sm font-semibold text-zinc-900">{catLabel(d,t.type,t.cat)}</Fit><Fit className="min-w-0 text-left text-sm font-medium text-zinc-900">{t.item}</Fit><Fit right className="min-w-0 mr-1 text-right text-sm font-medium text-zinc-900 tabular-nums">{fmt(t.amt)}</Fit>
+            <Fit className="min-w-0 text-left text-xs font-medium text-zinc-500">{fmtMD(t.date)}</Fit><Fit className="min-w-0 text-left text-[13px] font-semibold text-zinc-900">{catLabel(d,t.type,t.cat)}</Fit><Fit className="min-w-0 text-left text-[13px] font-medium text-zinc-900">{t.item}</Fit><Fit right className="min-w-0 mr-1 text-right text-sm font-medium text-zinc-900 tabular-nums">{fmt(t.amt)}</Fit>
             <button onClick={e=>{e.stopPropagation();onInfo(t);}} aria-label="備註" className={`w-3.5 h-3.5 justify-self-center rounded-full text-white text-[9px] font-bold flex items-center justify-center ${t.note?'bg-blue-500':'bg-neutral-300'}`}>i</button>
           </div>
         </SwipeRow>))}

@@ -1166,28 +1166,28 @@ function AssetDonut({items,total,onPick}){
   const order=['現金','高利活存','定存','美股','台股'].map(by).filter(x=>x.v>0);
   const T=order.reduce((s,x)=>s+x.v,0), n0=v=>HIDE?'••••':Math.round(v).toLocaleString('en-US'), pc=v=>T>0?Math.round(v/T*100)+'%':'0%';
   const gv=g=>g[1].reduce((s,k)=>s+by(k).v,0);
-  const cx=180,cy=122,r=68,sw=26,TAU=2*Math.PI, P=t=>[cx+r*Math.cos(t),cy+r*Math.sin(t)];
+  const cx=185,cy=124,r=66,sw=26,TAU=2*Math.PI, P=t=>[cx+r*Math.cos(t),cy+r*Math.sin(t)];
   let a=Math.PI/2-(T>0?(by('現金').v+(by('定存').v+by('高利活存').v)/2)/T*TAU:0);
   const segs=[], lab=[];
   order.forEach(x=>{ const w=x.v/T*TAU, gap=order.length>1?0.01:0, a0=a+gap, a1=a+w-gap, mid=a+w/2; a+=w;
     if(order.length===1) segs.push({x,full:true}); else { const [x0,y0]=P(a0),[x1,y1]=P(a1); segs.push({x,d:`M${x0} ${y0} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1} ${y1}`}); }
     const R0=r+sw/2+1; lab.push({x,px:cx+R0*Math.cos(mid),py:cy+R0*Math.sin(mid),right:Math.cos(mid)>=0,y:cy+(r+20)*Math.sin(mid)}); });
   [true,false].forEach(side=>{ const L=lab.filter(l=>l.right===side).sort((p,q)=>p.y-q.y);   // 同一側的標籤至少相隔 32，避免重疊
-    for(let i=1;i<L.length;i++) if(L[i].y-L[i-1].y<32) L[i].y=L[i-1].y+32;
-    const over=L.length?L[L.length-1].y-236:0; if(over>0) L.forEach(l=>l.y-=over);
-    if(L.length&&L[0].y<16){ const dd=16-L[0].y; L.forEach(l=>l.y+=dd); } });
+    for(let i=1;i<L.length;i++) if(L[i].y-L[i-1].y<36) L[i].y=L[i-1].y+36;
+    const over=L.length?L[L.length-1].y-234:0; if(over>0) L.forEach(l=>l.y-=over);
+    if(L.length&&L[0].y<18){ const dd=18-L[0].y; L.forEach(l=>l.y+=dd); } });
   return (<div className="mx-4">
-    <svg viewBox="0 0 360 250" width="100%" className="block" fontFamily="Inter" role="img" aria-label="資產分類">
+    <svg viewBox="0 0 370 252" width="100%" className="block" fontFamily="Inter" role="img" aria-label="資產分類">
       {!T&&<circle cx={cx} cy={cy} r={r} fill="none" stroke="#f4f4f5" strokeWidth={sw}/>}
       {segs.map(sg=>sg.full?<circle key={sg.x.k} cx={cx} cy={cy} r={r} fill="none" stroke={sg.x.c} strokeWidth={sw} style={{cursor:'pointer'}} onClick={()=>onPick(sg.x.k)}/>
         :<path key={sg.x.k} d={sg.d} fill="none" stroke={sg.x.c} strokeWidth={sw} style={{cursor:'pointer'}} onClick={()=>onPick(sg.x.k)}/>)}
       <text x={cx} y={cy-5} textAnchor="middle" fontSize="11" fill="#71717a">總資產</text>
       <text x={cx} y={cy+13} textAnchor="middle" fontSize="15" fontWeight="600" fill="#18181b">{n0(total)}</text>
-      {lab.map(l=>{ const sg=l.right?1:-1, ex=cx+sg*(r+24), ex2=ex+sg*8, tx=ex2+sg*4, anc=l.right?'start':'end';
+      {lab.map(l=>{ const sg=l.right?1:-1, ex=cx+sg*(r+18), ex2=ex+sg*6, tx=ex2+sg*3, anc=l.right?'start':'end';
         return <g key={l.x.k} style={{cursor:'pointer'}} onClick={()=>onPick(l.x.k)}>
           <polyline points={`${l.px},${l.py} ${ex},${l.y} ${ex2},${l.y}`} fill="none" stroke={l.x.c} strokeWidth="1"/>
-          <text x={tx} y={l.y-3} textAnchor={anc} fontSize="11" fontWeight="600" fill={l.x.c}>{l.x.k} {pc(l.x.v)}</text>
-          <text x={tx} y={l.y+11} textAnchor={anc} fontSize="10" fill="#71717a">{n0(l.x.v)}</text></g>; })}
+          <text x={tx} y={l.y-4} textAnchor={anc} fontSize="13" fontWeight="600" fill={l.x.c}>{l.x.k} {pc(l.x.v)}</text>
+          <text x={tx} y={l.y+12} textAnchor={anc} fontSize="12" fill="#71717a">${n0(l.x.v)}</text></g>; })}
     </svg>
     <div className="flex gap-1.5 mt-1">{DONUT_GROUPS.map(g=>{ const v=gv(g); return (
       <div key={g[0]} className="flex-1 min-w-0 flex items-center gap-1.5 rounded-lg px-2 py-2" style={{background:g[2],color:g[3]}}>

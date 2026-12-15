@@ -1034,7 +1034,7 @@ function PageMy({d,setD,fund,c,mom}) {
 
 /* ============ 頁 2：資產細節 ============ */
 const Acc=({title,sub,right,open,onToggle,children})=>(
-  <Card className="mx-4 mt-6 overflow-hidden">
+  <Card className="mx-4 mt-5 overflow-hidden">
     <div className="px-4 h-14 flex items-center gap-2 cursor-pointer" onClick={onToggle}>
       <div className="flex-1 min-w-0"><div className="text-sm font-semibold leading-5">{title}</div>{sub&&<Fit className="text-[11px] text-zinc-500">{sub}</Fit>}</div>
       {right}<Chev open={open}/></div>
@@ -1150,7 +1150,7 @@ function FireSim({d,c}) {
       <Fit className={`text-xs font-semibold ${cmp.includes('提早')||cmp.includes('可行')?'text-green-600':cmp.includes('延後')?'text-red-500':'text-zinc-500'}`}>{cmp||'\u00A0'}</Fit></div>); };
   const Sl=(label,k,max,st,show)=>(<div className="mt-3"><div className="flex justify-between text-xs"><span className="text-zinc-500">{label}</span><span className="font-semibold">{show}</span></div>
     <input type="range" min="0" max={max} step={st} value={sim[k]} onChange={e=>setOv(o=>({...o,[k]:Number(e.target.value)}))} className="w-full"/></div>);
-  return (<Card className="mx-4 mt-6 p-4"><div className="flex items-center justify-between"><div className="text-sm font-semibold"><TT n="flame">FIRE 模擬器</TT></div><BI n="rotate-ccw" label="重設" onClick={()=>setOv({})}/></div>
+  return (<Card className="mx-4 mt-5 p-4"><div className="flex items-center justify-between"><div className="text-sm font-semibold"><TT n="flame">FIRE 模擬器</TT></div><BI n="rotate-ccw" label="重設" onClick={()=>setOv({})}/></div>
     <div className="mt-3 flex gap-3">{out('基本 FIRE 預期退休',f.lean,base.lean)}{out('理想 FIRE 預期退休',f.real,base.real)}</div>
     {Sl('每月投入金額','monthly',Math.max(200000,Math.round(base.monthly*3)),1000,fmt(sim.monthly))}
     {Sl('預估年化報酬率（名目，成本稅費通膨另計）','ret',15,0.5,sim.ret+'%')}
@@ -1190,7 +1190,7 @@ function AssetDonut({items,total,onPick}){
           <text x={tx} y={l.y+12} textAnchor={anc} fontSize="12" fill="#71717a">${n0(l.x.v)}</text></g>; })}
     </svg>
     <div className="flex gap-1.5 mt-3">{DONUT_GROUPS.map(g=>{ const v=gv(g); return (
-      <div key={g[0]} className="flex-1 min-w-0 flex items-center gap-1.5 rounded-lg px-2 py-2" style={{background:g[2],color:g[3]}}>
+      <div key={g[0]} className="flex-1 min-w-0 h-14 flex items-center gap-1.5 rounded-lg px-2" style={{background:g[2],color:g[3]}}>
         <div className="text-[11px] font-semibold leading-none tracking-[1px] whitespace-nowrap shrink-0" style={{writingMode:'vertical-rl'}}>{g[0]}</div>
         <div className="flex-1 min-w-0 text-right"><Fit right className="text-[15px] leading-5 font-semibold">{pc(v)}</Fit><Fit right className="text-[11px] leading-4 opacity-80">{n0(v)}</Fit></div>
       </div>); })}</div>
@@ -1313,7 +1313,7 @@ function PageDetail({d,setD,c}) {
         </div></div>);})}
     </Acc>
 
-    <Card className={`mx-4 mt-6 ${sec.alloc?'pb-4':''}`}>
+    <Card className={`mx-4 mt-5 ${sec.alloc?'pb-4':''}`}>
       <div className="px-4 h-14 flex items-center gap-2 cursor-pointer" onClick={()=>tsec('alloc')}><div className="flex-1 min-w-0"><div className="text-sm font-semibold leading-5"><TT n="sliders-horizontal">現金分配</TT></div>{!sec.alloc&&<div className="text-[11px] text-zinc-500 leading-4 truncate">開銷 {fmt(catSum(['必要開銷','選擇消費']))}・理財 {fmt(catSum(['投資理財','未來基金']))}</div>}</div><BI onClick={e=>{e.stopPropagation();addCat();setSec(o=>({...o,alloc:true}));}} label="新增" n="message-circle-plus" s={16}/><Chev open={sec.alloc}/></div>
       {sec.alloc&&<>
       <div className="px-4">
@@ -1390,7 +1390,7 @@ function PageDetail({d,setD,c}) {
       </>}
     </Card>
 
-    <div className="mx-4 mt-6"><AiCard title="財務健康檢查（資產細節）" items={diagDetail(d,c,f)} risk={d.risk||'balanced'} onRisk={v=>setD(p=>({...p,risk:v}))}/></div>
+    <div className="mx-4 mt-5"><AiCard title="財務健康檢查（資產細節）" items={diagDetail(d,c,f)} risk={d.risk||'balanced'} onRisk={v=>setD(p=>({...p,risk:v}))}/></div>
     <FireSim d={d} c={c}/>
     <div style={{height:'calc(76px + env(safe-area-inset-bottom,0px))'}}/>
     {pie&&<Sheet title={pie+'明細'} onClose={()=>setPie(null)}>

@@ -1159,15 +1159,15 @@ function FireSim({d,c}) {
     {Sl('選擇消費（每月）','leisure',Math.max(100000,Math.round(base.leisure*3)),1000,fmt(sim.leisure))}
   </Card>);
 }
-// 資產分類甜甜圈：引線標出各類比例與金額；圓環旋轉讓防禦型對準正下方，成長型在左、死水在右，對應下方三張卡片
+// 資產分類甜甜圈：引線標出各類比例與金額；圓環旋轉讓成長型（台股、美股）置中在左側，防禦型與死水在右側
 const DONUT_GROUPS=[['成長型',['美股','台股'],'#ede9fe','#6d28d9'],['防禦型',['定存','高利活存'],'#dcfce7','#15803d'],['死水',['現金'],'#f4f4f5','#71717a']];
 function AssetDonut({items,total,onPick}){
   const by=k=>items.find(x=>x.k===k)||{k,v:0,c:'#ddd'};
-  const order=['現金','高利活存','定存','美股','台股'].map(by).filter(x=>x.v>0);
+  const order=['台股','美股','高利活存','定存','現金'].map(by).filter(x=>x.v>0);
   const T=order.reduce((s,x)=>s+x.v,0), n0=v=>HIDE?'••••':Math.round(v).toLocaleString('en-US'), pc=v=>T>0?Math.round(v/T*100)+'%':'0%';
   const gv=g=>g[1].reduce((s,k)=>s+by(k).v,0);
   const cx=190,cy=0,r=68,sw=34,TAU=2*Math.PI, P=t=>[cx+r*Math.cos(t),cy+r*Math.sin(t)];
-  let a=Math.PI/2-(T>0?(by('現金').v+(by('定存').v+by('高利活存').v)/2)/T*TAU:0);
+  let a=Math.PI-(T>0?(by('台股').v+by('美股').v)/2/T*TAU:0);   // 從成長型的一半往回推，讓成長型的中心在正左方
   const segs=[], lab=[];
   order.forEach(x=>{ const w=x.v/T*TAU, gap=order.length>1?0.01:0, a0=a+gap, a1=a+w-gap, mid=a+w/2; a+=w;
     if(order.length===1) segs.push({x,full:true}); else { const [x0,y0]=P(a0),[x1,y1]=P(a1); segs.push({x,d:`M${x0} ${y0} A${r} ${r} 0 ${a1-a0>Math.PI?1:0} 1 ${x1} ${y1}`}); }

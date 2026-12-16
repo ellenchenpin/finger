@@ -71,7 +71,7 @@ const usSession = () => { const q = nyParts(), m = +q.hour * 60 + +q.minute; ret
 // 美股單檔：最近一個「完整交易日」的收盤價（Yahoo 每日K線；當天還沒收盤就用前一天）
 async function usOne(t) {
   try {
-    const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=10d&interval=1d`);
+    const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t.replace('.', '-'))}?range=10d&interval=1d`);   // BRK.B → Yahoo 用 BRK-B
     const r = j?.chart?.result?.[0], ts = r?.timestamp || [], cl = r?.indicators?.quote?.[0]?.close || [];
     const m = r?.meta, reg = m?.currentTradingPeriod?.regular, now = Date.now() / 1000;
     if (!usSession() && num(m?.regularMarketPrice) && m?.regularMarketTime) return { p: Math.round(num(m.regularMarketPrice) * 100) / 100, d: nyDate(m.regularMarketTime * 1000) };   // 收盤後：Yahoo 的 regularMarketPrice 就是當天正規交易時段的收盤價（不含盤後）
@@ -125,7 +125,7 @@ async function usAll() {
 }
 async function usPrices(list) {
   const px = await usAll(); let date = null;
-  for (const t of list) { const r = await usOne(t); if (r) { px[t] = r.p; if (r.d && (!date || r.d > date)) date = r.d; } }
+  for (const t of list) { const r = await usOne(t); if (r) { px[t] = r.p; if (r.d && (!date || r.d > date)) date = r.d; } await new Promise(z => setTimeout(z, 300)); }   // 每檔間隔 0.3 秒，避免被 Yahoo 擋
   const usDay = () => { let ms = Date.now(); if (usSession() || +nyParts().hour < 9) ms -= 86400e3; while (['Sat', 'Sun'].includes(nyParts(ms).weekday)) ms -= 86400e3; return nyDate(ms); };   // 最近一個已收盤的交易日
   return Object.keys(px).length ? { date: date || usDay(), px } : null;
 }
@@ -143,8 +143,21 @@ async function usdTwd() {
   return null;
 }
 
-const list = (await readFile(US_LIST, 'utf8').catch(() => ''))
-  .split(/\r?\n/).map(s => s.replace(/#.*/, '').trim().toUpperCase()).filter(Boolean);
+// 美股清單：Finger 使用者持有的美股代號（App 自動回報到 Firestore 的 tickers 共用清單，只有代號）＋ us-tickers.txt（選用）
+async function heldTickers() {
+  const out = []; let token = '';
+  try {
+    do {
+      const j = await getJSON(`https://firestore.googleapis.com/v1/projects/ellen-money/databases/(default)/documents/tickers?pageSize=300&mask.fieldPaths=seen${token ? '&pageToken=' + encodeURIComponent(token) : ''}`);
+      for (const d of j.documents || []) out.push(decodeURIComponent(d.name.split('/').pop()));
+      token = j.nextPageToken || '';
+    } while (token);
+    console.log(`持有中的美股代號（共用清單）：${out.length} 檔`);
+  } catch (e) { console.warn('⚠️ 讀取美股代號清單：' + e.message); }
+  return out;
+}
+const list = [...new Set([...(await heldTickers()), ...(await readFile(US_LIST, 'utf8').catch(() => ''))
+  .split(/\r?\n/).map(s => s.replace(/#.*/, '').trim().toUpperCase()).filter(Boolean)].filter(t => /^[A-Z][A-Z0-9.-]{0,9}$/.test(t)))];
 
 const [tw, us, fx] = await Promise.all([twPrices(), usPrices(list), usdTwd()]);
 const next = {

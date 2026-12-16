@@ -33,15 +33,18 @@ input[type=date]{text-align:center}input::-webkit-date-and-time-value{text-align
 const {useState,useMemo,useEffect,useLayoutEffect,useRef,useContext} = React;
 
 /* ============ Firebase 設定（請核對 apiKey / appId 是否與你的 Firebase 主控台一致） ============ */
+// 正式環境：finger-tw（由 fin.fingerapp@gmail.com 建立）。測試環境 ellen-money 的設定見下方註解
 const firebaseConfig = {
-  apiKey: "AIzaSyA1pJuUsQxteEVcbTus2jFWuNj1cGHTbXQ",
-  authDomain: "ellen-money.firebaseapp.com",
-  projectId: "ellen-money",
-  storageBucket: "ellen-money.firebasestorage.app",
-  messagingSenderId: "33835896222",
-  appId: "1:33835896222:web:3d734ee7cd024eb3051a8f",
-  measurementId: "G-G1421ZCS7J"
+  apiKey: "AIzaSyCM1gBkeGz-uDnnpcuzkkurlxOBecUCLJk",
+  authDomain: "finger-tw.firebaseapp.com",
+  projectId: "finger-tw",
+  storageBucket: "finger-tw.firebasestorage.app",
+  messagingSenderId: "254228420391",
+  appId: "1:254228420391:web:8f556a4e3803beb2437b02"
 };
+/* 測試環境 ellen-money：
+  apiKey: "AIzaSyA1pJuUsQxteEVcbTus2jFWuNj1cGHTbXQ", authDomain: "ellen-money.firebaseapp.com", projectId: "ellen-money",
+  storageBucket: "ellen-money.firebasestorage.app", messagingSenderId: "33835896222", appId: "1:33835896222:web:3d734ee7cd024eb3051a8f", measurementId: "G-G1421ZCS7J" */
 const CONFIGURED = !firebaseConfig.apiKey.startsWith('YOUR_');
 let auth=null, db=null;
 if (CONFIGURED) { firebase.initializeApp(firebaseConfig); auth=firebase.auth(); db=firebase.firestore(); }

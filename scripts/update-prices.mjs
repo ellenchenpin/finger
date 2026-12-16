@@ -144,16 +144,20 @@ async function usdTwd() {
 }
 
 // 美股清單：Finger 使用者持有的美股代號（App 自動回報到 Firestore 的 tickers 共用清單，只有代號）＋ us-tickers.txt（選用）
+const FIREBASE_PROJECTS = ['finger-tw', 'ellen-money'];   // 正式環境＋測試環境，兩邊回報的代號合併
 async function heldTickers() {
-  const out = []; let token = '';
-  try {
-    do {
-      const j = await getJSON(`https://firestore.googleapis.com/v1/projects/ellen-money/databases/(default)/documents/tickers?pageSize=300&mask.fieldPaths=seen${token ? '&pageToken=' + encodeURIComponent(token) : ''}`);
-      for (const d of j.documents || []) out.push(decodeURIComponent(d.name.split('/').pop()));
-      token = j.nextPageToken || '';
-    } while (token);
-    console.log(`持有中的美股代號（共用清單）：${out.length} 檔`);
-  } catch (e) { console.warn('⚠️ 讀取美股代號清單：' + e.message); }
+  const out = [];
+  for (const proj of FIREBASE_PROJECTS) {
+    let token = '', n = 0;
+    try {
+      do {
+        const j = await getJSON(`https://firestore.googleapis.com/v1/projects/${proj}/databases/(default)/documents/tickers?pageSize=300&mask.fieldPaths=seen${token ? '&pageToken=' + encodeURIComponent(token) : ''}`);
+        for (const d of j.documents || []) { out.push(decodeURIComponent(d.name.split('/').pop())); n++; }
+        token = j.nextPageToken || '';
+      } while (token);
+      console.log(`持有中的美股代號（${proj}）：${n} 檔`);
+    } catch (e) { console.warn(`⚠️ 讀取美股代號清單（${proj}）：` + e.message); }
+  }
   return out;
 }
 const list = [...new Set([...(await heldTickers()), ...(await readFile(US_LIST, 'utf8').catch(() => ''))

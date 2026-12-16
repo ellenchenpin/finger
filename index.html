@@ -2042,10 +2042,11 @@ function App() {
   useEffect(()=>{   // 美股代號回報：把持有的美股「代號」寫進共用清單 tickers/{代號}（不含任何個人資料），排程依清單抓收盤價；每個代號每天最多回報一次
     if(!ready||!CONFIGURED||!usTk||!(auth&&auth.currentUser)) return;
     const today=new Date().toISOString().slice(0,10); let done={};
-    try{ done=JSON.parse(localStorage.getItem('fingerTk')||'{}'); }catch(e){}
+    const LK='fingerTk_'+firebaseConfig.projectId;   // 依 Firebase 專案分開記錄（換專案後要重新回報）
+    try{ done=JSON.parse(localStorage.getItem(LK)||'{}'); }catch(e){}
     usTk.split(',').filter(t=>done[t]!==today).forEach(t=>{
       db.collection('tickers').doc(t).set({seen:firebase.firestore.FieldValue.serverTimestamp()})
-        .then(()=>{ done[t]=today; try{ localStorage.setItem('fingerTk',JSON.stringify(done)); }catch(e){} })
+        .then(()=>{ done[t]=today; try{ localStorage.setItem(LK,JSON.stringify(done)); }catch(e){} })
         .catch(()=>{});   // 失敗不影響使用，下次開啟再試
     });
   },[ready,usTk]);

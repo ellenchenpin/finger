@@ -73,7 +73,8 @@ async function usOne(t) {
   try {
     const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=10d&interval=1d`);
     const r = j?.chart?.result?.[0], ts = r?.timestamp || [], cl = r?.indicators?.quote?.[0]?.close || [];
-    const reg = r?.meta?.currentTradingPeriod?.regular, now = Date.now() / 1000;
+    const m = r?.meta, reg = m?.currentTradingPeriod?.regular, now = Date.now() / 1000;
+    if (!usSession() && num(m?.regularMarketPrice) && m?.regularMarketTime) return { p: Math.round(num(m.regularMarketPrice) * 100) / 100, d: nyDate(m.regularMarketTime * 1000) };   // 收盤後：Yahoo 的 regularMarketPrice 就是當天正規交易時段的收盤價（不含盤後）
     let i = ts.length - 1;
     if (reg && i >= 0 && ts[i] >= reg.start && now < reg.end + 15 * 60) i--;   // 最後一根是今天、而且還沒收盤 → 不算
     for (; i >= 0; i--) { const p = num(cl[i]); if (p) return { p: Math.round(p * 100) / 100, d: nyDate(ts[i] * 1000) }; }
@@ -117,6 +118,7 @@ async function usAll() {
         if (t && nm) NAMES.us[t] = nm;
       }
       console.log(`Nasdaq ${name}：${n} 檔`);
+      if (!n) console.log(`Nasdaq ${name} 回傳內容開頭：` + JSON.stringify(await (await fetch(url, { headers: NASDAQ_H })).json()).slice(0, 400));
     } catch (e) { console.warn(`⚠️ Nasdaq ${name}：${e.message}`); }
   }
   return px;

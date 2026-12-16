@@ -1749,10 +1749,8 @@ function LoginScreen() {
     <button onClick={openOut} className="mt-4 w-full max-w-sm h-11 rounded-lg bg-black text-white text-sm font-medium flex items-center justify-center gap-1.5"><Ic n="external-link" s={16}/>用瀏覽器開啟</button>
     <button onClick={copyUrl} className="mt-2 w-full max-w-sm h-11 rounded-lg border border-neutral-200 text-sm font-medium flex items-center justify-center gap-1.5"><Ic n="copy" s={16}/>{copied?'已複製網址':'複製網址'}</button>
     <div className="mt-3.5 w-full max-w-sm text-left text-xs leading-6 text-zinc-500">
-      <Fit className="font-semibold text-zinc-600">按鈕沒反應的話：</Fit>
-      <Fit><span className="inline-flex items-center gap-1"><b className="font-semibold text-zinc-600">iOS</b> 點<Ic n="ellipsis" s={15}/>或分享圖示 →「用 Safari 開啟」</span></Fit>
-      <Fit><span className="inline-flex items-center gap-1"><b className="font-semibold text-zinc-600">Android</b> 點<Ic n="ellipsis-vertical" s={15}/>→「用預設瀏覽器開啟」</span></Fit>
-      <Fit className="text-zinc-400">或複製網址，貼到 Safari／Chrome</Fit>
+      <Fit><span className="inline-flex items-center gap-1"><b className="font-semibold text-zinc-600">按鈕沒反應的話</b> 點<Ic n="ellipsis-vertical" s={15}/>或<Ic n="ellipsis" s={15}/>後選「用瀏覽器開啟」</span></Fit>
+      <Fit>或 複製網址，貼到 Safari／Chrome</Fit>
     </div>
   </div>);
   return (<div className="fixed inset-0 z-50 bg-white flex flex-col items-center justify-center gap-4 px-6 text-center">

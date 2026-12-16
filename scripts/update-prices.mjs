@@ -63,18 +63,37 @@ async function twPrices() {
   return Object.keys(px).length ? { date: dates[0] || today(), px } : null;
 }
 
-// 美股：先試 Yahoo，失敗再試 Stooq
+// 紐約時間：判斷美股是否在交易時段（盤中抓到的是即時價，不是收盤價）
+const nyParts = (ms = Date.now()) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+const nyDate = ms => { const q = nyParts(ms); return `${q.year}-${q.month}-${q.day}`; };
+const usSession = () => { const q = nyParts(), m = +q.hour * 60 + +q.minute; return !['Sat', 'Sun'].includes(q.weekday) && m >= 9 * 60 + 25 && m < 16 * 60 + 20; };   // 9:25～16:20（前後各留一點緩衝）
+
+// 美股單檔：最近一個「完整交易日」的收盤價（Yahoo 每日K線；當天還沒收盤就用前一天）
 async function usOne(t) {
+  try {
+    const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=10d&interval=1d`);
+    const r = j?.chart?.result?.[0], ts = r?.timestamp || [], cl = r?.indicators?.quote?.[0]?.close || [];
+    const reg = r?.meta?.currentTradingPeriod?.regular, now = Date.now() / 1000;
+    let i = ts.length - 1;
+    if (reg && i >= 0 && ts[i] >= reg.start && now < reg.end + 15 * 60) i--;   // 最後一根是今天、而且還沒收盤 → 不算
+    for (; i >= 0; i--) { const p = num(cl[i]); if (p) return { p: Math.round(p * 100) / 100, d: nyDate(ts[i] * 1000) }; }
+  } catch (e) { console.warn(`⚠️ Yahoo ${t}：${e.message}`); }
+  if (!usSession()) {   // 備援：Stooq 盤中給的是即時價，所以只在收盤後使用
+    try {
+      const csv = await getText(`https://stooq.com/q/l/?s=${t.toLowerCase()}.us&f=sd2c&h&e=csv`);
+      const [, row] = csv.trim().split(/\r?\n/), [, d, c] = (row || '').split(','), p = num(c);
+      if (p) return { p, d };
+    } catch (e) { console.warn(`⚠️ Stooq ${t}：${e.message}`); }
+  }
+  return null;
+}
+// 即時報價（匯率備援用）
+async function yahooLive(t) {
   try {
     const j = await getJSON(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=5d&interval=1d`);
     const m = j?.chart?.result?.[0]?.meta, p = num(m?.regularMarketPrice);
     if (p) return { p, d: new Date((m.regularMarketTime || 0) * 1000).toISOString().slice(0, 10) };
   } catch (e) { console.warn(`⚠️ Yahoo ${t}：${e.message}`); }
-  try {
-    const csv = await getText(`https://stooq.com/q/l/?s=${t.toLowerCase()}.us&f=sd2c&h&e=csv`);
-    const [, row] = csv.trim().split(/\r?\n/), [, d, c] = (row || '').split(','), p = num(c);
-    if (p) return { p, d };
-  } catch (e) { console.warn(`⚠️ Stooq ${t}：${e.message}`); }
   return null;
 }
 // 美股全部：Nasdaq 篩選器一次回傳所有上市股票與 ETF 的最新價（盤後執行時就是收盤價）
@@ -86,6 +105,7 @@ function rowsOf(o) {   // 回傳格式偶爾調整，所以直接找「有 symbo
 }
 async function usAll() {
   const px = {};
+  if (usSession()) { console.log('美股交易中：全美股暫不更新（避免把盤中價當成收盤價）'); return px; }
   for (const [name, url] of [['股票', 'https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true'], ['ETF', 'https://api.nasdaq.com/api/screener/etf?tableonly=true&download=true']]) {
     try {
       const r = await fetch(url, { headers: NASDAQ_H }); if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -104,7 +124,7 @@ async function usAll() {
 async function usPrices(list) {
   const px = await usAll(); let date = null;
   for (const t of list) { const r = await usOne(t); if (r) { px[t] = r.p; if (r.d && (!date || r.d > date)) date = r.d; } }
-  const usDay = () => { const t = new Date(Date.now() + 8 * 3600e3 - 86400e3); return t.toISOString().slice(0, 10); };
+  const usDay = () => { let ms = Date.now(); if (usSession() || +nyParts().hour < 9) ms -= 86400e3; while (['Sat', 'Sun'].includes(nyParts(ms).weekday)) ms -= 86400e3; return nyDate(ms); };   // 最近一個已收盤的交易日
   return Object.keys(px).length ? { date: date || usDay(), px } : null;
 }
 
@@ -116,7 +136,7 @@ async function usdTwd() {
     const buy = num(row?.[3]), sell = num(row?.[13]);
     if (buy && sell && buy > 20 && sell < 50) return { date: today(), rate: Math.round((buy + sell) / 2 * 1000) / 1000, src: '臺灣銀行即期中價' };
   } catch (e) { console.warn('⚠️ 臺灣銀行匯率：' + e.message); }
-  const r = await usOne('TWD=X');
+  const r = await yahooLive('TWD=X');
   if (r && r.p > 20 && r.p < 50) return { date: r.d, rate: Math.round(r.p * 1000) / 1000, src: 'Yahoo' };
   return null;
 }
@@ -127,7 +147,7 @@ const list = (await readFile(US_LIST, 'utf8').catch(() => ''))
 const [tw, us, fx] = await Promise.all([twPrices(), usPrices(list), usdTwd()]);
 const next = {
   tw: tw ? { date: tw.date, px: { ...(prev.tw?.px || {}), ...tw.px } } : (prev.tw || null),
-  us: us ? { date: us.date, px: { ...(prev.us?.px || {}), ...us.px } } : (prev.us || null),
+  us: us ? { date: [us.date, prev.us?.date].filter(Boolean).sort().pop(), px: { ...(prev.us?.px || {}), ...us.px } } : (prev.us || null),
   fx: fx || prev.fx || null,
 };
 console.log(`台股 ${tw ? Object.keys(tw.px).length + ' 檔（' + tw.date + '）' : '沿用上次'}；美股 ${us ? Object.keys(us.px).length + ' 檔，' + list.map(t => t + ' ' + us.px[t]).join(', ') + '（' + us.date + '）' : '沿用上次'}；匯率 ${fx ? fx.rate + '（' + fx.src + '）' : '沿用上次'}`);

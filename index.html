@@ -471,7 +471,7 @@ function applyTrade(p,sp){
   } else {
     if(!(sp.shares>0)||!(sp.price>0)) return {err:'請輸入股數與成交價'};
     const gross=sp.shares*sp.price, fee=sp.fee!=null?sp.fee:autoFee(cur,gross);
-    if(sp.kind==='buy'){ cashT=-r2(toT(gross+fee)); trade={id:uid(),type:'buy',date:sp.date,shares:sp.shares,price:sp.price,fee}; }
+    if(sp.kind==='buy'){ cashT=-r2(toT(gross+fee)); trade={id:uid(),type:'buy',date:sp.date,shares:sp.shares,price:sp.price,fee,...(sp.init?{init:true}:{})}; }   // init = 建檔前就持有，不計入本月投資
     else {
       const tax=sp.tax!=null?sp.tax:autoTax(cur,gross,h?h.ptype:sp.ptype), net=gross-fee-tax;
       if(net<0) return {err:'手續費與交易稅超過成交金額'};
@@ -566,14 +566,16 @@ const fmtDate=iso=>String(iso||'').replace(/-/g,'/');   // 統一「年/月/日�
 // 每月結束後（進入新月份時）：把舊月份的收支整理成「N月收支紀錄」，並清除明細
 // 投資不再手動記帳：每月投資 = 股票持股「本月買進」（台幣，含手續費；有動用銀行時取實際扣款）
 // 另外保留「舊版投資記帳」中沒有對應到持股買進的金額，避免舊資料變少；已對應到持股買進的不重複計算
-const invLinked=(p,t)=>{ const key=String(t.item||'').replace(/^買進\s*/,'').trim().toUpperCase(); return (p.holdings||[]).some(h=>h.ticker===key&&h.trades.some(x=>x.type==='buy'&&x.date===t.date)); };
+const invLinked=(p,t)=>{ const key=String(t.item||'').replace(/^買進\s*/,'').trim().toUpperCase(); return (p.holdings||[]).some(h=>h.ticker===key&&h.trades.some(x=>x.type==='buy'&&!x.init&&x.date===t.date)); };
 const buyTWD=(p,h,t)=>{ if(t.cashT!=null) return -t.cashT; const g=t.shares*t.price+(t.fee||0); return Math.round((h.cur==='USD'?g*(p.fx||32):g)*100)/100; };
-const holdBuys=(p,ym)=>{ let v=0; (p.holdings||[]).forEach(h=>h.trades.forEach(t=>{ if(t.type==='buy'&&t.date.slice(0,7)===ym) v+=buyTWD(p,h,t); })); return v; };
-function monthInvest(p,ym){
-  let v=holdBuys(p,ym);
-  (p.tx||[]).forEach(t=>{ if(t.type==='invest'&&t.date.slice(0,7)===ym&&!invLinked(p,t)) v+=t.amt; });
-  return v;
+const holdBuys=(p,ym)=>{ let v=0; (p.holdings||[]).forEach(h=>h.trades.forEach(t=>{ if(t.type==='buy'&&!t.init&&t.date.slice(0,7)===ym) v+=Math.round(buyTWD(p,h,t)); })); return v; };
+function investRows(p,ym){   // 該月投資的逐筆來源：持股買進（不含建檔前就持有）＋ 尚未對應到持股的舊投資記帳
+  const out=[];
+  (p.holdings||[]).forEach(h=>h.trades.forEach(t=>{ if(t.type==='buy'&&!t.init&&t.date.slice(0,7)===ym) out.push({id:h.id+t.id,g:h.id,name:h.ticker,sub:holdLabel(h),date:t.date,shares:t.shares,price:t.price,cur:h.cur,v:Math.round(buyTWD(p,h,t))}); }));
+  (p.tx||[]).forEach(t=>{ if(t.type==='invest'&&t.date.slice(0,7)===ym&&!invLinked(p,t)) out.push({id:'tx'+t.id,g:'tx'+t.id,name:t.item||'投資',date:t.date,v:Math.round(t.amt)}); });
+  return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
+const monthInvest=(p,ym)=>sumBy(investRows(p,ym),r=>r.v);   // 總額與明細同一個來源；每筆先取整數再加總，畫面上加起來一定等於合計
 function archiveOldMonths(p){
   const now=todayISO().slice(0,7), old=p.tx.filter(t=>t.date.slice(0,7)<now);
   if(!old.length) return p;
@@ -688,6 +690,19 @@ function Fit({children,className='',style,center,right}) {
     return ()=>{dead=true; if(ro) ro.disconnect();};
   },[]);
   return <div ref={w} className={`overflow-hidden whitespace-nowrap ${className}`}><span ref={i} className="inline-block origin-left" style={style}>{children}</span></div>;
+}
+// 使用者自己取的名稱：稍長 → 一行微縮（同 Fit）；要縮到八成以下才放得下 → 改用小一點的字換行，最多兩行
+function FitName({children,className='',one='text-sm'}) {
+  const w=useRef(null), m=useRef(null), [two,setTwo]=useState(false);
+  const run=()=>{ const a=w.current,b=m.current; if(a&&b&&a.clientWidth>0) setTwo(b.offsetWidth*.8>a.clientWidth); };
+  const runRef=useRef(run); runRef.current=run;
+  useLayoutEffect(run);
+  useEffect(()=>{ let ro=null,dead=false; const f=()=>{if(!dead)runRef.current();};
+    try{ if(document.fonts&&document.fonts.ready) document.fonts.ready.then(f); }catch(e){}
+    try{ if(window.ResizeObserver&&w.current){ ro=new ResizeObserver(f); ro.observe(w.current); } }catch(e){}
+    return ()=>{dead=true; if(ro) ro.disconnect();}; },[]);
+  return <div ref={w} className={`relative min-w-0 overflow-hidden ${className}`}><span ref={m} aria-hidden="true" className={`absolute left-0 top-0 invisible whitespace-nowrap ${one}`}>{children}</span>
+    {two?<span className="whitespace-normal break-words line-clamp-2 text-[11px] leading-[14px]">{children}</span>:<Fit className={one}>{children}</Fit>}</div>;
 }
 function FitGroup({className='',children}) {   // 同一區塊的數字統一縮放：以最寬的那個為準，大家同樣大小
   const g=useRef(null);
@@ -1074,11 +1089,11 @@ function RecForm({h,onSave,onClose}) {   // 新增定期定額（提醒用）：
 }
 function StockForm({kind,d,hid,onSubmit,onClose}) {   // 簡易模式：平常只填股數與價格；日期／手續費／稅／銀行連動收在「進階」，預設手續費與稅為 0（不假裝比證券 app 更精準）
   const isNew=kind==='new', h=hid?d.holdings.find(x=>x.id===hid):null, hv=h?holdVals(h):null;
-  const [ticker,setTicker]=useState(''), [sname,setSname]=useState(''), [cur0,setCur]=useState('TWD'), [shares,setShares]=useState(0), [price,setPrice]=useState(0), [cost,setCost]=useState(0), [amt,setAmt]=useState(0), [date,setDate]=useState(todayISO()), [type,setType]=useState(isNew?'buy':kind), [acct,setAcct]=useState(''), [link,setLink]=useState(false), [fee,setFee]=useState(0), [tax,setTax]=useState(0), [adv,setAdv]=useState(false);
+  const [ticker,setTicker]=useState(''), [sname,setSname]=useState(''), [cur0,setCur]=useState('TWD'), [shares,setShares]=useState(0), [price,setPrice]=useState(0), [cost,setCost]=useState(0), [amt,setAmt]=useState(0), [date,setDate]=useState(todayISO()), [type,setType]=useState(isNew?'buy':kind), [acct,setAcct]=useState(''), [link,setLink]=useState(false), [fee,setFee]=useState(0), [tax,setTax]=useState(0), [adv,setAdv]=useState(false), [old,setOld]=useState(true);   // old：新增持股時「之前就持有」（預設）
   const [aSh,setASh]=useState(hv?Math.round(hv.sh*1000)/1000:0), [aAvg,setAAvg]=useState(hv?Math.round(hv.avg*10000)/10000:0);
   const cur=h?h.cur:cur0;
   const dt=dateOrToday(adv?date:todayISO());   // 日期收在進階；沒展開就用今天
-  const spec=isNew?{kind:'buy',ticker:ticker.trim().toUpperCase(),name:sname||undefined,cur,ptype:'stock',date:todayISO(),shares,price:cost,fee:0,noBank:true,price0:price||cost}
+  const spec=isNew?{kind:'buy',ticker:ticker.trim().toUpperCase(),name:sname||undefined,cur,ptype:'stock',date:todayISO(),shares,price:cost,fee:0,noBank:true,price0:price||cost,init:old}
     :type==='adj'?{kind:'adj',hid,date:todayISO(),shares:aSh,price:aAvg,noBank:true}
     :{kind:type,hid,date:dt,shares,price,fee:type==='div'?undefined:fee,tax:type==='sell'?tax:undefined,amt,acct,noBank:!(adv&&link)};   // 預設不動銀行；進階裡勾選連動才扣款／入帳
   const ready=isNew?(ticker.trim()&&shares>0&&cost>0):type==='adj'?(aSh>=0&&(aSh===0||aAvg>0)):(type==='div'?amt>0:(shares>0&&price>0))&&(!(adv&&link)||!!acct);
@@ -1094,6 +1109,7 @@ function StockForm({kind,d,hid,onSubmit,onClose}) {   // 簡易模式：平常�
       {L('持有股數',<NumBox value={shares} onChange={setShares} className={nb}/>)}
       {L('平均買入成本',<NumBox value={cost} onChange={setCost} className={nb}/>)}
       {L('現價（可留空，之後再更新）',<NumBox value={price} onChange={setPrice} className={nb}/>)}
+      {L('這些股票是',<><div className="flex gap-2"><Pill full on={old} onClick={()=>setOld(true)}>之前就持有</Pill><Pill full on={!old} onClick={()=>setOld(false)}>本月買進</Pill></div><div className="text-[11px] text-zinc-400 mt-1.5">{old?'不計入本月投資':'會計入本月投資'}</div></>)}
     </>:<>
       <div className="flex gap-2">{[['buy','加碼'],['sell','減碼'],['div','股息'],['adj','校正']].map(([k,l])=><Pill key={k} on={type===k} onClick={()=>{setType(k);setFee(0);setTax(0);}}>{l}</Pill>)}</div>
       {type==='adj'?<>
@@ -1104,7 +1120,7 @@ function StockForm({kind,d,hid,onSubmit,onClose}) {   // 簡易模式：平常�
         {L(`目前持有 ${Math.round(hv.sh*1000)/1000} 股・${type==='buy'?'這次買進股數':'這次賣出股數'}`,<NumBox value={shares} onChange={setShares} className={nb}/>)}
         {L(`成交價（${cur}）`,<NumBox value={price} onChange={setPrice} className={nb}/>)}
         {type==='sell'&&<div className="text-[10px] text-zinc-400 whitespace-normal leading-4">已實現損益以目前平均成本估算，不含手續費與稅，可能和證券 app 略有差異。</div>}</>}
-      {type!=='adj'&&<button type="button" onClick={()=>setAdv(v=>!v)} className="text-xs text-zinc-500 text-left">{adv?'收起進階':'進階：日期、手續費、稅、銀行'}</button>}
+      {type!=='adj'&&<button type="button" onClick={()=>setAdv(v=>!v)} aria-expanded={adv} className="h-11 w-full rounded-lg border border-neutral-200 px-3 flex items-center gap-2 text-left"><span className="text-sm font-medium shrink-0">進階設定</span><span className="flex-1 min-w-0 truncate text-xs text-zinc-500">{type==='buy'?'日期、手續費、銀行':type==='sell'?'日期、手續費、稅、銀行':'日期、銀行'}</span><Chev open={adv}/></button>}
       {type!=='adj'&&adv&&<>
         {L('日期',<DateBox required value={date} onChange={setDate}/>)}
         {type!=='div'&&L('手續費（預設 0）',<NumBox value={fee} onChange={setFee} className={nb}/>)}
@@ -1274,7 +1290,7 @@ function PageDetail({d,setD,c}) {
       {d.accounts.map((ac,ai)=>{const inf=acctInfo(ac);return (
         <div key={ac.id} className={ai<d.accounts.length-1?'border-b-[0.5px] border-neutral-300':''}>
           <div className="h-14 flex items-center gap-2 cursor-pointer" onClick={()=>tog(ac.id)}>
-            <div className="flex-1 min-w-0 flex items-center gap-1"><Fit className="text-sm leading-5 min-w-0">{ac.name}</Fit>{(()=>{ const tg=[...(inf.tag?[[inf.tag,inf.tag==='生息'?'生':'普',inf.tag==='生息'?'bg-green-100 text-green-700':'bg-neutral-100 text-zinc-500']]:[]),...(ac.fixed>0?[['定存','定','bg-green-700 text-white']]:[]),...(payIds(d).includes(ac.id)?[['基金出金','未','bg-orange-100 text-orange-700']]:[])], tw=s=>[...s].reduce((w,ch)=>w+(ch.charCodeAt(0)>255?12:6.5),0), full=sumBy(tg,x=>[...x[0]].length*8+12), one=tg.length>2||tw(ac.name)+full>124;   // 名稱＋完整標籤放不下（或超過兩個標籤）→ 標籤只顯示一個字，名稱優先
+            <div className="flex-1 min-w-0 flex items-center gap-1"><FitName one="text-sm leading-5">{ac.name}</FitName>{(()=>{ const tg=[...(inf.tag?[[inf.tag,inf.tag==='生息'?'生':'普',inf.tag==='生息'?'bg-green-100 text-green-700':'bg-neutral-100 text-zinc-500']]:[]),...(ac.fixed>0?[['定存','定','bg-green-700 text-white']]:[]),...(payIds(d).includes(ac.id)?[['基金出金','未','bg-orange-100 text-orange-700']]:[])], tw=s=>[...s].reduce((w,ch)=>w+(ch.charCodeAt(0)>255?12:6.5),0), full=sumBy(tg,x=>[...x[0]].length*8+12), one=tg.length>2||tw(ac.name)+full>124;   // 名稱＋完整標籤放不下（或超過兩個標籤）→ 標籤只顯示一個字，名稱優先
         const shortCls={生:'bg-green-100 text-green-700',定:'bg-green-700 text-white',未:'bg-orange-400 text-white',普:'bg-neutral-200 text-zinc-600'};
         return tg.map(([full,ch,cls])=><span key={full} className={`text-[8px] leading-4 px-1 rounded shrink-0 ${one?shortCls[ch]:cls}`}>{one?ch:full}</span>); })()}</div>
             <div className="w-[76px] min-w-0 text-right"><Fit right className="text-sm text-black/60">{fmt(acctTotal(ac))}</Fit></div>
@@ -1315,7 +1331,7 @@ function PageDetail({d,setD,c}) {
             </div>
             {(()=>{const src=PX&&(h.cur==='USD'?PX.us:PX.tw), ok=src&&src.px&&src.px[String(h.ticker||'').trim().toUpperCase()]>0; return PX&&!ok&&<div className="text-[11px] text-zinc-400 mt-1">找不到自動報價，請手動輸入現價</div>;})()}
             <div className="flex items-center justify-between mt-2"><span className="text-xs font-semibold text-zinc-500"><TT n="calendar-sync">定期定額</TT></span><BI gray n="message-circle-plus" label="新增定期定額" onClick={()=>setRecForm(h.id)}/></div>
-            {!recOf(h).length&&<div className="text-[11px] text-zinc-400 py-1">尚未設定。設定後，每月到扣款日開啟 app 時，主頁會提醒你輸入買到的股數。</div>}
+            {!recOf(h).length&&<div className="text-[11px] text-zinc-400 py-1">尚未設定，設定後每月扣款日會提醒你</div>}
             {recOf(h).map(r=>{ const ac=d.accounts.find(a=>a.id===r.acct), amt=r.shares>0?`${Math.round(r.shares*1000)/1000} 股 @ ${Math.round((r.price>0?r.price:r.total/r.shares)*100)/100}`:(r.total>0?fmtC(r.total,h.cur):'未填金額');
               return (<div key={r.id} className="flex items-center gap-2 py-1 text-xs border-b-[0.5px] border-neutral-200">
                 <span className="w-[70px] text-center">每月 {r.day} 號</span><span className="w-9 font-medium text-blue-600">定額</span>
@@ -1355,7 +1371,7 @@ function PageDetail({d,setD,c}) {
           {open.inc&&<div className="pb-2">
             <div className="flex gap-2 items-center py-1"><div className="flex-1 min-w-0 h-9 px-3 flex items-center rounded-lg border border-neutral-200 bg-neutral-50 text-sm text-zinc-600">薪水（每月）</div><NumBox value={d.salary||0} onChange={v=>setD(p=>({...p,salary:v}))} className="w-24 h-9 px-3 text-sm"/><span className="w-9 h-9 shrink-0"/></div>
             {(d.incomes||[]).map(x=>(<div key={x.id} className="py-1">
-              <div className="flex gap-2 items-center"><Txt value={x.name} onChange={v=>updInc(x.id,{name:v})} ph="名稱（例如：租金）" className="flex-1 min-w-0"/>
+              <div className="flex gap-2 items-center"><Txt value={x.name} onChange={v=>updInc(x.id,{name:v})} ph="例如：租金" className="flex-1 min-w-0"/>
                 <NumBox value={x.amt} onChange={v=>updInc(x.id,{amt:v})} className="w-24 h-9 px-3 text-sm"/>
                 <button type="button" aria-label="刪除收入項目" onClick={()=>setD(p=>({...p,incomes:(p.incomes||[]).filter(y=>y.id!==x.id)}))} className="w-9 h-9 shrink-0 rounded-lg border border-neutral-200 bg-white text-xs font-medium text-red-600">✕</button></div>
               <label className="flex items-center gap-2 pt-1 pl-1 text-xs text-zinc-600"><input type="checkbox" checked={!!x.retire} onChange={e=>updInc(x.id,{retire:e.target.checked})}/>退休後仍持續</label></div>))}
@@ -1633,7 +1649,29 @@ function CatSheet({d,type,onSave,onClose}) {   // 編輯分類：原有分類只
     </div>
   </Sheet>);
 }
+function InvestSheet({d,ym,onClose}) {   // 本月投資明細（只能看；修改或刪除在資產細節的持股）
+  const rows=investRows(d,ym), tot=sumBy(rows,r=>r.v), plan=catOf(d,'投資理財'), gap=Math.round(tot)-Math.round(plan);
+  const [open,setOpen]=useState({});
+  const gs=[]; rows.forEach(r=>{ let g=gs.find(x=>x.k===r.g); if(!g) gs.push(g={k:r.g,name:r.name,sub:r.sub,rs:[],v:0,sh:0}); g.rs.push(r); g.v+=r.v; g.sh+=r.shares||0; });   // 一檔一列，金額大的在前
+  gs.sort((a,b)=>b.v-a.v);
+  const deal=r=>r.shares>0&&!HIDE?`${nf(r.shares,3)} 股 @ ${(r.cur==='USD'?'US$':'')+nf(r.price,2)}`:'';
+  const line=g=>g.rs.length>1?`買進 ${g.rs.length} 次${HIDE?'':`・共 ${nf(g.sh,3)} 股`}`:[fmtMD(g.rs[0].date),deal(g.rs[0])].filter(Boolean).join('・');
+  return (<Sheet title="本月投資明細" onClose={onClose}>
+    {!rows.length?<div className="text-xs text-zinc-400 py-3">本月還沒有買進紀錄</div>:<>
+      {gs.map(g=>{ const many=g.rs.length>1, o=many&&!!open[g.k]; return (<div key={g.k} className="border-b-[0.5px] border-neutral-200">
+        <div className={`grid grid-cols-[minmax(0,1fr)_100px_20px] gap-1.5 items-center py-2 ${many?'cursor-pointer':''}`} onClick={many?()=>setOpen(x=>({...x,[g.k]:!x[g.k]})):undefined} role={many?'button':undefined} aria-expanded={many?o:undefined}>
+          <div className="min-w-0"><Fit className="text-sm leading-5"><span className="font-semibold">{g.name}</span>{g.sub&&<span className="text-xs text-zinc-500 ml-1.5">{g.sub}</span>}</Fit><Fit className="text-[11px] leading-4 text-zinc-500 tabular-nums">{line(g)}</Fit></div>
+          <Fit right className="min-w-0 text-right text-sm font-semibold tabular-nums">{fmt(g.v)}</Fit>{many?<Chev open={o}/>:<span/>}</div>
+        {o&&<div className="rounded-lg bg-neutral-100 px-3 py-1.5 mb-2.5">{g.rs.map(r=><div key={r.id} className="grid grid-cols-[40px_minmax(0,1fr)_80px] gap-1.5 py-1 text-xs text-zinc-600 tabular-nums"><span>{fmtMD(r.date)}</span><Fit className="min-w-0">{deal(r)}</Fit><Fit right className="min-w-0 text-right">{fmt(r.v)}</Fit></div>)}</div>}
+      </div>);})}
+      <div className="flex items-center justify-between gap-3 pt-3 text-sm font-semibold"><span>合計</span><Fit right className="min-w-0 flex-1 text-right text-purple-600 tabular-nums mr-[26px]">{fmt(tot)}</Fit></div></>}
+    {plan>0&&<div className="mt-3 rounded-lg bg-neutral-100 px-3 py-2 text-[13px] leading-6 tabular-nums">
+      <div className="flex justify-between gap-3 text-zinc-600"><span>每月計畫（投資理財）</span><span>{fmt(plan)}</span></div>
+      <div className="flex justify-between gap-3 font-semibold"><span>{gap>0?'比計畫多':gap<0?'還差':'剛好達成計畫'}</span>{gap!==0&&<span>{fmt(Math.abs(gap))}</span>}</div></div>}
+  </Sheet>);
+}
 function PageLedger({d,setD,onEdit,onInfo}) {
+  const [invOpen,setInvOpen]=useState(false);
   const [openId,setOpenId]=useState(null);   // {id,side}
   const [hist,setHist]=useState(false);
   const [catEd,setCatEd]=useState(null);   // 分類編輯（'expense'|'income'）
@@ -1668,8 +1706,9 @@ function PageLedger({d,setD,onEdit,onInfo}) {
     <Card className="h-[102px] px-2 grid grid-cols-3 gap-2 items-center text-center">
       <div className="min-w-0"><div className="text-sm font-semibold leading-5">本月總收入</div><Fit className="text-lg font-semibold leading-7 text-green-700 mt-1">{fmt(tI)}</Fit></div>
       <div className="min-w-0"><div className="text-sm font-semibold leading-5">本月總支出</div><Fit className="text-lg font-semibold leading-7 text-red-600 mt-1">{fmt(tE)}</Fit></div>
-      <div className="min-w-0"><div className="text-sm font-semibold leading-5">本月投資</div><Fit className="text-lg font-semibold leading-7 text-purple-600 mt-1">{fmt(tV)}</Fit></div>
+      <button type="button" onClick={()=>setInvOpen(true)} aria-label="本月投資明細" className="min-w-0 text-center"><div className="text-sm font-semibold leading-5"><span className="relative">本月投資<span className="absolute left-full top-1/2 -translate-y-1/2 -ml-0.5"><Chev/></span></span></div><Fit className="text-lg font-semibold leading-7 text-purple-600 mt-1">{fmt(tV)}</Fit></button>
     </Card>
+    {invOpen&&<InvestSheet d={d} ym={ym} onClose={()=>setInvOpen(false)}/>}
     <div className="flex gap-3">
       <Stat type="income" title="收入統計" color="text-[#246B43]" bg="bg-[#E8F3EB]" cat="text-[#315B43]" sec="text-[#718C79]" rows={iRows}/>
       <Stat type="expense" title="支出統計" color="text-[#A63838]" bg="bg-[#F8EAEA]" cat="text-[#684747]" sec="text-[#9B7777]" rows={eRows}/>
@@ -1693,7 +1732,7 @@ function PageLedger({d,setD,onEdit,onInfo}) {
         <SwipeRow key={t.id} open={openId&&openId.id===t.id?openId.side:null} onOpen={side=>setOpenId({id:t.id,side})} onClose={()=>setOpenId(null)} onEdit={()=>{setOpenId(null);onEdit(t);}}>
           <div className={`${RC} h-9`}>
             <i className={`absolute left-[2px] top-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full ${t.type==='income'?'bg-green-500':t.type==='invest'?'bg-purple-500':'bg-red-500'}`}/>
-            <Fit className="min-w-0 text-left text-xs font-medium text-zinc-500">{fmtMD(t.date)}</Fit><Fit className="min-w-0 text-left text-[13px] font-semibold text-zinc-900">{catLabel(d,t.type,t.cat)}</Fit><Fit className="min-w-0 text-left text-[13px] font-medium text-zinc-900">{t.item}</Fit><Fit right className="min-w-0 mr-1 text-right text-sm font-medium text-zinc-900 tabular-nums">{fmt(t.amt)}</Fit>
+            <Fit className="min-w-0 text-left text-xs font-medium text-zinc-500">{fmtMD(t.date)}</Fit><Fit className="min-w-0 text-left text-[13px] font-semibold text-zinc-900">{catLabel(d,t.type,t.cat)}</Fit><FitName className="text-left font-medium text-zinc-900" one="text-[13px]">{t.item}</FitName><Fit right className="min-w-0 mr-1 text-right text-sm font-medium text-zinc-900 tabular-nums">{fmt(t.amt)}</Fit>
             <button onClick={e=>{e.stopPropagation();onInfo(t);}} aria-label="備註" className={`w-3.5 h-3.5 justify-self-center rounded-full text-white text-[9px] font-bold flex items-center justify-center ${t.note?'bg-blue-500':'bg-neutral-300'}`}>i</button>
           </div>
         </SwipeRow>))}
@@ -1842,7 +1881,7 @@ function Onboard({d,setD}) {
   const c=calcAssets(d), salary=d.salary||0;
   const inc=monthInc(d), bal=inc-(rows?sumBy(rows,r=>r.amt):0);
   const canAdd=sf.ticker.trim()&&sf.shares>0&&sf.cost>0;
-  const addStock=()=>{ const sp={kind:'buy',ticker:sf.ticker.trim().toUpperCase(),name:sf.name||undefined,cur:sf.cur,ptype:'stock',date:todayISO(),shares:sf.shares,price:sf.cost,fee:0,noBank:true,price0:sf.price||sf.cost}; const r=applyTrade(d,sp); if(r.err){alert(r.err);return;} setD(p=>{const r2=applyTrade(p,sp);return r2.err?p:r2.p;}); setSf(s=>({...s,ticker:'',name:'',shares:0,cost:0,price:0})); };
+  const addStock=()=>{ const sp={kind:'buy',ticker:sf.ticker.trim().toUpperCase(),name:sf.name||undefined,cur:sf.cur,ptype:'stock',date:todayISO(),shares:sf.shares,price:sf.cost,fee:0,noBank:true,price0:sf.price||sf.cost,init:true}; const r=applyTrade(d,sp); if(r.err){alert(r.err);return;} setD(p=>{const r2=applyTrade(p,sp);return r2.err?p:r2.p;}); setSf(s=>({...s,ticker:'',name:'',shares:0,cost:0,price:0})); };
   const setAccF=(id,patch)=>setD(p=>({...p,accounts:p.accounts.map(x=>x.id===id?{...x,...patch}:x)}));
   const lab='text-xs text-zinc-500 mb-1', tit=(n,t)=><div className="text-lg font-semibold mb-1"><TT n={ONB_STEPS[n][0]} s={22}>{t}</TT></div>;
   const body=()=>{
@@ -2179,8 +2218,8 @@ function App() {
       <div><div className="text-xs text-zinc-500 mb-1">生日（用來計算 FIRE 達成年齡）</div><DateBox clearable value={d.profile.birth} onChange={v=>setD(p=>({...p,profile:{...p.profile,birth:v}}))}/></div>
       {CONFIGURED&&auth.currentUser&&<div className="text-xs text-zinc-500">{auth.currentUser.email}</div>}
       <div className="flex flex-col gap-2"><div className="text-xs text-zinc-500">資料備份</div>
-        <button onClick={exportData} className="h-11 rounded-lg border border-neutral-200 text-sm font-medium flex items-center justify-center gap-1.5"><Ic n="download" s={16}/>匯出資料</button>
-        <button onClick={()=>fileRef.current&&fileRef.current.click()} className="h-11 rounded-lg border border-neutral-200 text-sm font-medium flex items-center justify-center gap-1.5"><Ic n="upload" s={16}/>匯入資料</button>
+        <button onClick={exportData} className="h-11 rounded-lg border border-neutral-200 text-sm font-medium flex items-center justify-center gap-1.5"><Ic n="upload" s={16}/>匯出資料</button>
+        <button onClick={()=>fileRef.current&&fileRef.current.click()} className="h-11 rounded-lg border border-neutral-200 text-sm font-medium flex items-center justify-center gap-1.5"><Ic n="download" s={16}/>匯入資料</button>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={pickImport}/>
         <div className="text-xs text-zinc-400 whitespace-normal">匯出的檔案可以備份，或搬到另一個帳號</div>
         {ioMsg&&<div className={`text-xs rounded-lg px-3 py-2 whitespace-normal leading-5 ${ioMsg.ok?'bg-green-50 text-green-700':'bg-red-50 text-red-700'}`}>{ioMsg.t}</div>}
